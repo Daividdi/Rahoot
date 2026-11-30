@@ -1207,7 +1207,7 @@ io.on("connection", (socket) => {
   })
 
   // ── Save question bank ─────────────────────────────────────────────────────
-  socket.on("manager:saveQuestionBank", ({ title, questionTitles }: any, callback: any) => {
+  socket.on("manager:saveQuestionBank", ({ title, questionTitles, createdBy, region }: any, callback: any) => {
     if (typeof callback !== "function") return
     try {
       const fs = require("fs")
@@ -1216,36 +1216,50 @@ io.on("connection", (socket) => {
       const quizFiles = fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))
 
       const questionsByTitle: Record<string, any> = {}
+      const sourceOf: Record<string, any> = {}
       for (const file of quizFiles) {
         try {
           const quiz = JSON.parse(fs.readFileSync(path.join(dir, file), "utf-8"))
           for (const q of (quiz.questions || [])) {
             const t = (q.question || "").trim()
-            if (t && !questionsByTitle[t]) questionsByTitle[t] = { ...q }
+            if (t && !questionsByTitle[t]) { questionsByTitle[t] = { ...q }; sourceOf[t] = quiz }
           }
         } catch {}
       }
 
       const found: any[] = []
+      // Inherit region/category/group from the source quizzes (most common value), so the
+      // new quiz is not hidden by the region filter in My Quizzes.
+      const tally: Record<string, Record<string, number>> = { region: {}, category: {}, group: {} }
       for (const qt of (questionTitles || [])) {
-        const q = questionsByTitle[(qt || "").trim()]
-        if (q) found.push(q)
+        const key = (qt || "").trim()
+        const q = questionsByTitle[key]
+        if (!q) continue
+        found.push(q)
+        for (const f of ["region", "category", "group"]) {
+          const v = sourceOf[key]?.[f]
+          if (v) tally[f][v] = (tally[f][v] || 0) + 1
+        }
       }
+      const top = (f: string) => Object.entries(tally[f]).sort((a, b) => b[1] - a[1])[0]?.[0]
 
       if (found.length === 0) { callback({ ok: false, error: "No matching questions found in quiz files" }); return }
 
       const bankId = `question-bank-${Date.now()}.json`
       const bankQuiz = {
         id: bankId,
-        subject: title || "Question Bank",
-        createdBy: "Manager",
+        subject: (title || "").trim() || "Question Bank",
+        createdBy: (createdBy || "").trim() || "Manager",
+        region: (region || "").trim() || top("region") || undefined,
+        category: top("category") || undefined,
+        group: top("group") || undefined,
         createdAt: new Date().toLocaleDateString("pt-BR") + ", " + new Date().toLocaleTimeString("pt-BR"),
         lastPlayedAt: "",
         questions: found,
         lastSessionStats: [],
       }
       fs.writeFileSync(path.join(dir, bankId), JSON.stringify(bankQuiz, null, 2))
-      callback({ ok: true, quizId: bankId, count: found.length })
+      callback({ ok: true, quizId: bankId, count: found.length, quiz: bankQuiz })
     } catch (err: any) {
       callback({ ok: false, error: String(err) })
     }

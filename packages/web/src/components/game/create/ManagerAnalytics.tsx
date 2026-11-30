@@ -203,10 +203,12 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [diffQuestions, setDiffQuestions] = useState<DiffQuestion[] | null>(null)
   const [diffLoading, setDiffLoading] = useState(false)
   const [diffDays, setDiffDays] = useState<number>(30) // 0 = all time
-  const [bankTitle, setBankTitle] = useState("Question Bank")
+  const [bankTitle, setBankTitle] = useState("")
+  const [bankAuthor, setBankAuthor] = useState(() => { try { return localStorage.getItem("rahoot.bankAuthor") || "" } catch { return "" } })
+  const [bankError, setBankError] = useState<string | null>(null)
   const [bankSelected, setBankSelected] = useState<Set<string>>(new Set())
   const [bankSaving, setBankSaving] = useState(false)
-  const [bankSaved, setBankSaved] = useState<string | null>(null)
+  const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
   const [showBelow50, setShowBelow50] = useState(false)
 
@@ -244,12 +246,20 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
   const saveBankQuiz = () => {
     if (!socket || bankSelected.size === 0) return
+    if (!bankTitle.trim()) { setBankError("Please give the quiz a name."); return }
+    if (!bankAuthor.trim()) { setBankError("Please enter the author's name."); return }
+    setBankError(null)
+    try { localStorage.setItem("rahoot.bankAuthor", bankAuthor.trim()) } catch {}
     setBankSaving(true)
     ;(socket as any).timeout(15000).emit("manager:saveQuestionBank",
-      { title: bankTitle, questionTitles: Array.from(bankSelected) },
+      { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: rFilter !== "all" ? rFilter : "", questionTitles: Array.from(bankSelected) },
       (err: any, data: any) => {
         setBankSaving(false)
-        if (!err && data?.ok) { setBankSaved(data.quizId); setBankSelected(new Set()) }
+        if (!err && data?.ok) {
+          setBankSaved({ id: data.quizId, subject: data.quiz?.subject || bankTitle.trim() })
+          setBankSelected(new Set()); setBankTitle("")
+          if (data.quiz) handleListChange([data.quiz, ...localList.filter((q: any) => q.id !== data.quiz.id)])
+        } else setBankError(data?.error || "Could not save the quiz. Please try again.")
       }
     )
   }
@@ -2394,18 +2404,25 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         <span className="text-sm font-semibold text-primary">{bankSelected.size} question{bankSelected.size !== 1 ? "s" : ""} selected</span>
                         <input value={bankTitle} onChange={e => setBankTitle(e.target.value)}
                           className="flex-1 min-w-40 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-primary"
-                          placeholder="Nome do quiz" />
+                          placeholder="Quiz name (required)" />
+                        <input value={bankAuthor} onChange={e => setBankAuthor(e.target.value)}
+                          className="w-48 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-primary"
+                          placeholder="Author (required)" />
                         <button onClick={saveBankQuiz} disabled={bankSaving}
                           className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-primary/90 transition-colors">
                           {bankSaving ? "Saving…" : "Create Quiz"}
                         </button>
                         <button onClick={() => setBankSelected(new Set())} className="text-sm text-gray-400 hover:text-gray-600 transition-colors">Clear</button>
+                        {bankError && <span className="w-full text-xs font-medium text-red-500">{bankError}</span>}
                       </div>
                     )}
                     {bankSaved && (
                       <div className="px-5 py-2.5 bg-green-50 border-b border-green-100 text-sm text-green-700 font-medium flex items-center gap-2">
                         <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                        Quiz saved: <span className="font-bold">{bankSaved}</span>
+                        Quiz saved: <span className="font-bold">{bankSaved.subject}</span>
+                        <span className="text-green-600/80">— you can find it in My Quizzes</span>
+                        <button onClick={() => { setActiveView("quizzes"); setBankSaved(null) }}
+                          className="rounded-lg bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700 transition-colors">Open My Quizzes</button>
                         <button onClick={() => setBankSaved(null)} className="ml-auto text-green-400 hover:text-green-600">✕</button>
                       </div>
                     )}
