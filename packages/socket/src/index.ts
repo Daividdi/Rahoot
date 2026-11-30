@@ -1206,6 +1206,72 @@ io.on("connection", (socket) => {
     }
   })
 
+  // ── Question bank: EVERY question of every quiz file ────────────────────
+  // The "difficult questions" list above only covers questions that were played
+  // (and caps at 100), so it can't serve as a bank. This one lists all questions,
+  // deduplicated by title, with play stats attached when there are any.
+  socket.on("manager:getQuestionBank", (args: any, callback?: any) => {
+    if (typeof callback !== "function") return
+    try {
+      const fs = require("fs")
+      const path = require("path")
+      const days = Number(args?.days) > 0 ? Math.floor(Number(args.days)) : 0
+      const d = db()
+      const dateFilter = days > 0 ? " AND s.ended_at >= ?" : ""
+      const params = days > 0 ? [new Date(Date.now() - days * 86_400_000).toISOString()] : []
+      const rows = d.prepare(`
+        SELECT sp.answers_json, s.ended_at
+        FROM session_players sp
+        JOIN sessions s ON s.id = sp.session_id
+        WHERE sp.answers_json IS NOT NULL${dateFilter}
+      `).all(...params) as any[]
+      const stats: Record<string, { n: number; ok: number; last: string }> = {}
+      for (const row of rows) {
+        try {
+          for (const ans of (JSON.parse(row.answers_json) as any[])) {
+            const t = (ans.questionTitle || "").trim()
+            if (!t) continue
+            const st = stats[t] || (stats[t] = { n: 0, ok: 0, last: "" })
+            st.n++
+            if (ans.isCorrect) st.ok++
+            if ((row.ended_at || "") > st.last) st.last = row.ended_at
+          }
+        } catch {}
+      }
+
+      const dir = findQuizDir()
+      const bank: Record<string, any> = {}
+      for (const file of fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))) {
+        try {
+          const quiz = JSON.parse(fs.readFileSync(path.join(dir, file), "utf-8"))
+          for (const q of (quiz.questions || [])) {
+            const t = (q.question || "").trim()
+            if (!t) continue
+            const b = bank[t] || (bank[t] = { questionTitle: t, quizzes: [] as string[], region: quiz.region || "", createdBy: quiz.createdBy || "" })
+            const name = (quiz.subject || "").trim()
+            if (name && !b.quizzes.includes(name)) b.quizzes.push(name)
+          }
+        } catch {}
+      }
+
+      const result = Object.values(bank).map((b: any) => {
+        const st = stats[b.questionTitle]
+        return {
+          ...b,
+          quizCount: b.quizzes.length,
+          timesAnswered: st ? st.n : 0,
+          timesCorrect: st ? st.ok : 0,
+          timesWrong: st ? st.n - st.ok : 0,
+          errorRate: st && st.n ? Math.round((1 - st.ok / st.n) * 100) : null,
+          lastAnswered: st?.last || null,
+        }
+      }).sort((a: any, b: any) => (b.errorRate ?? -1) - (a.errorRate ?? -1) || b.timesAnswered - a.timesAnswered || a.questionTitle.localeCompare(b.questionTitle))
+      callback({ ok: true, questions: result })
+    } catch (err: any) {
+      callback({ ok: false, error: String(err) })
+    }
+  })
+
   // ── Save question bank ─────────────────────────────────────────────────────
   socket.on("manager:saveQuestionBank", ({ title, questionTitles, createdBy, region }: any, callback: any) => {
     if (typeof callback !== "function") return

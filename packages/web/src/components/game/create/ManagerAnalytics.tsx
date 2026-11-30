@@ -210,6 +210,18 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankSaving, setBankSaving] = useState(false)
   const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
+  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; region?: string }
+  const [bankQuestions, setBankQuestions] = useState<BankQuestion[] | null>(null)
+  const [bankLoading, setBankLoading] = useState(false)
+  const [bankSearch, setBankSearch] = useState("")
+  const fetchBankQuestions = (days?: number) => {
+    if (!socket) return
+    setBankLoading(true)
+    ;(socket as any).timeout(30000).emit("manager:getQuestionBank", { days: days ?? diffDays }, (err: any, data: any) => {
+      setBankLoading(false)
+      if (!err && data?.ok) setBankQuestions(data.questions)
+    })
+  }
   const [showBelow50, setShowBelow50] = useState(false)
 
   useEffect(() => {
@@ -289,6 +301,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
   const [activeView, setActiveView] = useState<NavView>("overview")
   const [rFilter, setRFilter] = useState<RFilter>(initialRegion as RFilter)
+  // Question bank: loaded when the tab is opened and when its period changes.
+  useEffect(() => {
+    if (activeView === "question_bank") fetchBankQuestions(diffDays)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, diffDays, socket])
   const [pFilter, setPFilter] = useState<PFilter>("all")
   const [pOffset, setPOffset] = useState(0)
   const [aFilter, setAFilter] = useState("all")
@@ -2365,7 +2382,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <div className="flex items-center justify-between flex-wrap gap-3">
                 <div>
                   <h3 className="text-base font-semibold text-gray-800">Question Bank</h3>
-                  <p className="text-sm text-gray-400 mt-1">Most-missed questions — select to build a review quiz</p>
+                  <p className="text-sm text-gray-400 mt-1">Every question from every quiz — search, select, and build a new quiz. The period only changes the play stats.</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="flex rounded-lg overflow-hidden border border-gray-200">
@@ -2383,7 +2400,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           bankMinError === n ? "bg-primary text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}%+</button>
                     ))}
                   </div>
-                  <button onClick={() => { setDiffQuestions(null); fetchDiffQuestions() }} disabled={diffLoading}
+                  <input value={bankSearch} onChange={e => setBankSearch(e.target.value)} placeholder="Search question or quiz…"
+                    className="w-56 rounded-lg border border-gray-200 px-3 py-1 text-xs text-gray-700 outline-none focus:border-primary" />
+                  <button onClick={() => { setBankQuestions(null); fetchBankQuestions() }} disabled={bankLoading}
                     className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40">
                     <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
                     Refresh
@@ -2391,10 +2410,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 </div>
               </div>
 
-              {diffLoading && <div className="text-center py-12 text-sm text-gray-400">Loading questions…</div>}
 
-              {diffQuestions && (() => {
-                const filtered_dq = diffQuestions.filter(q => q.errorRate >= bankMinError)
+              {bankLoading && <div className="text-center py-12 text-sm text-gray-400">Loading questions…</div>}
+              {bankQuestions && (() => {
+                const sq = bankSearch.trim().toLowerCase()
+                const filtered_dq = bankQuestions.filter(q =>
+                  (bankMinError === 0 || (q.errorRate != null && q.errorRate >= bankMinError)) &&
+                  (!rFilter || rFilter === "all" || !q.region || q.region.toLowerCase().includes(rFilter.toLowerCase())) &&
+                  (!sq || q.questionTitle.toLowerCase().includes(sq) || q.quizzes.some(n => n.toLowerCase().includes(sq))))
+                const shown = filtered_dq.slice(0, 300)
                 const allSelected = filtered_dq.length > 0 && filtered_dq.every(q => bankSelected.has(q.questionTitle))
                 return (
                   <div className="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
@@ -2440,26 +2464,33 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     </div>
 
                     {filtered_dq.length === 0 ? (
-                      <div className="py-16 text-center text-sm text-gray-400">No questions with {bankMinError}%+ error rate yet</div>
+                      <div className="py-16 text-center text-sm text-gray-400">{sq ? "No question matches this search" : `No questions with ${bankMinError}%+ error rate yet`}</div>
                     ) : (
                       <div style={{ maxHeight: "600px", overflowY: "auto" }}>
-                        {filtered_dq.map((q, i) => {
+                        {filtered_dq.length > shown.length && <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50/60">Showing {shown.length} of {filtered_dq.length} questions — type in the search box to narrow it down.</div>}
+                        {shown.map((q, i) => {
                           const sel = bankSelected.has(q.questionTitle)
-                          const color = q.errorRate >= 70 ? "#ef4444" : q.errorRate >= 50 ? "#f59e0b" : q.errorRate >= 30 ? "#009edf" : "#22c55e"
+                          const er = q.errorRate ?? 0
+                          const color = er >= 70 ? "#ef4444" : er >= 50 ? "#f59e0b" : er >= 30 ? "#009edf" : "#22c55e"
                           return (
                             <div key={i} onClick={() => setBankSelected(prev => { const n = new Set(prev); sel ? n.delete(q.questionTitle) : n.add(q.questionTitle); return n })}
                               className={clsx("flex items-center gap-3 px-4 py-3 border-b border-gray-50 last:border-0 cursor-pointer transition-colors", sel ? "bg-primary/5" : "hover:bg-gray-50")}>
                               <input type="checkbox" checked={sel} readOnly className="w-4 h-4 rounded border-gray-300 accent-primary pointer-events-none shrink-0" />
-                              <span className="flex-1 min-w-0 text-sm text-gray-700 leading-snug">{q.questionTitle}</span>
+                              <span className="flex-1 min-w-0 text-sm text-gray-700 leading-snug">{q.questionTitle}
+                                {q.quizzes.length > 0 && <span className="block text-[11px] text-gray-400 truncate">{q.quizzes.join(" · ")}</span>}</span>
                               <span className="w-20 shrink-0 text-center text-xs tabular-nums text-gray-400">{q.lastAnswered ? (() => { try { return new Date(q.lastAnswered).toLocaleDateString("en-US", { month: "short", day: "numeric" }) } catch { return "—" } })() : "—"}</span>
                               <span className="w-20 shrink-0 text-center text-sm tabular-nums text-gray-500">{q.timesAnswered}×</span>
                               <span className="w-16 shrink-0 text-center text-sm tabular-nums text-gray-500">{q.timesWrong}×</span>
+                              {q.errorRate == null ? (
+                                <span className="w-24 shrink-0 text-right text-xs text-gray-300">Not played</span>
+                              ) : (
                               <div className="w-24 shrink-0 flex items-center justify-end gap-1.5">
                                 <div className="w-12 h-1.5 rounded-full bg-gray-100 overflow-hidden">
                                   <div className="h-full rounded-full" style={{ width: `${q.errorRate}%`, background: color }} />
                                 </div>
                                 <span className="text-xs font-bold w-8 text-right tabular-nums" style={{ color }}>{q.errorRate}%</span>
                               </div>
+                              )}
                             </div>
                           )
                         })}
