@@ -375,6 +375,10 @@ function ensureAbbrevDisplayNamesTable(): void {
     full_name  TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`)
+  // The AD account of that unique match, shown as "AD Account" in the Excel
+  // report for players who joined before accounts were recorded on their row.
+  const cols = _db!.prepare("PRAGMA table_info(abbrev_display_names)").all() as Array<{ name: string }>
+  if (!cols.some(c => c.name === "account")) _db!.exec("ALTER TABLE abbrev_display_names ADD COLUMN account TEXT")
 }
 
 // ─── Public API ─────────────────────────────────────────────────────────────

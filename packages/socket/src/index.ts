@@ -109,7 +109,7 @@ async function backfillAbbreviatedDisplayNames(): Promise<void> {
          )
          AND NOT EXISTS (
            SELECT 1 FROM abbrev_display_names a
-            WHERE LOWER(a.abbrev) = LOWER(lp.real_name)
+            WHERE LOWER(a.abbrev) = LOWER(lp.real_name) AND a.account IS NOT NULL
          )
        ORDER BY LOWER(lp.real_name)
        LIMIT 300
@@ -120,17 +120,18 @@ async function backfillAbbreviatedDisplayNames(): Promise<void> {
     if (names.length === 0) return
 
     const upsert = db().prepare(`
-      INSERT INTO abbrev_display_names (abbrev, full_name, updated_at)
-      VALUES (?, ?, ?)
+      INSERT INTO abbrev_display_names (abbrev, full_name, account, updated_at)
+      VALUES (?, ?, ?, ?)
       ON CONFLICT(abbrev) DO UPDATE SET
         full_name = excluded.full_name,
+        account = excluded.account,
         updated_at = excluded.updated_at
     `)
     const updatedAt = new Date().toISOString()
     let filled = 0
     for (const name of names) {
       try {
-        upsert.run(name.abbrev.trim().toLowerCase(), name.displayName.trim(), updatedAt)
+        upsert.run(name.abbrev.trim().toLowerCase(), name.displayName.trim(), (name.account || "").trim().toLowerCase() || null, updatedAt)
         filled++
       } catch {
         // A failed row must not prevent the remaining names from being saved.

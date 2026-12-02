@@ -154,7 +154,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
           // Sem detalhe por pergunta (`answers: []`): uma media nao mapeia
           // questao a questao. Quem quiser isso troca para "All attempts".
           const linhas = db.prepare(
-            `SELECT p.client_id AS clientId, p.real_name AS realName,
+            `SELECT p.client_id AS clientId, p.real_name AS realName, p.account AS account,
                     ${displayNameSql} AS displayName, p.username AS username,
                     p.avatar_3d_id AS avatar3dId,
                     COUNT(*)        AS attempts,
@@ -184,6 +184,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
               clientId: l.clientId,
               username: rotulo,
               realName: l.realName,
+              account: l.account || null,
               displayName: tentativas > 1 ? `${displayName} (avg of ${tentativas})` : displayName,
               avatarUrl: l.avatar3dId ? `/api/avatar3d/r3/icons/${l.avatar3dId}` : null,
               points: Math.round(Number(l.avgPoints) || 0),
@@ -206,7 +207,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
           // dizer em voz alta: quem tentou mais pesa mais nas estatisticas por
           // pergunta.
           const linhas = db.prepare(
-            `SELECT p.client_id AS clientId, p.real_name AS realName,
+            `SELECT p.client_id AS clientId, p.real_name AS realName, p.account AS account,
                     ${displayNameSql} AS displayName, p.username AS username,
                     p.avatar_3d_id AS avatar3dId, sp.points AS points, sp.answers_json AS answersJson,
                     ROW_NUMBER() OVER (PARTITION BY sp.player_id ORDER BY s.started_at) AS tentativa,
@@ -230,6 +231,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
               // Keep the original attempt label and identity key separate from the display name.
               username: Number(l.total) > 1 ? `${nome} (${l.tentativa}/${l.total})` : nome,
               realName: l.realName,
+              account: l.account || null,
               displayName: Number(l.total) > 1 ? `${displayName} (${l.tentativa}/${l.total})` : displayName,
               avatarUrl: l.avatar3dId ? `/api/avatar3d/r3/icons/${l.avatar3dId}` : null,
               points: l.points,
@@ -240,7 +242,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
           rawData.selectedSession = 'solo:all';
         } else if (sessaoEfetiva) {
           const linhas = db.prepare(
-            `SELECT p.client_id AS clientId, p.real_name AS realName,
+            `SELECT p.client_id AS clientId, p.real_name AS realName, p.account AS account,
                     ${displayNameSql} AS displayName, p.username AS username,
                     p.avatar_3d_id AS avatar3dId, sp.points AS points, sp.rank AS rank,
                     sp.answers_json AS answersJson
@@ -258,6 +260,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
               clientId: l.clientId,
               username: l.username,
               realName: l.realName,
+              account: l.account || null,
               displayName: nameCorrections[l.clientId || l.realName || ''] || l.displayName || l.realName,
               avatarUrl: l.avatar3dId ? `/api/avatar3d/r3/icons/${l.avatar3dId}` : null,
               points: l.points,
@@ -309,6 +312,37 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
               if (abbreviated?.fullName) return { ...player, displayName: abbreviated.fullName };
             }
             return player;
+          });
+        }
+        // AD account (sAMAccountName) for the Excel export. Rows built from the
+        // database already carry it; rows from the quiz file's lastSessionStats
+        // are resolved by client id, then by a display name only one account uses.
+        if (Array.isArray(rawData.lastSessionStats)) {
+          const byClient = db.prepare(
+            `SELECT account FROM players WHERE client_id = ? AND account IS NOT NULL AND account <> '' LIMIT 1`
+          );
+          const byName = db.prepare(
+            `SELECT MIN(account) AS account, COUNT(DISTINCT LOWER(account)) AS n
+               FROM ldap_identities WHERE LOWER(display_name) = LOWER(?)`
+          );
+          let byAbbrev: any = null;
+          try {
+            byAbbrev = db.prepare(`SELECT account FROM abbrev_display_names WHERE abbrev = LOWER(?) AND account IS NOT NULL`);
+          } catch {}
+          rawData.lastSessionStats = rawData.lastSessionStats.map((player: any) => {
+            if (!player || player.account) return player;
+            let account: string | null = null;
+            try {
+              if (player.clientId) account = (byClient.get(player.clientId) as any)?.account || null;
+              const name = String(player.realName || '').trim();
+              if (!account && name) {
+                const r = byName.get(name) as any;
+                if (r && Number(r.n) === 1) account = r.account;
+              }
+              // Joined before accounts were recorded: the unique AD match of the name.
+              if (!account && name && byAbbrev) account = (byAbbrev.get(name) as any)?.account || null;
+            } catch {}
+            return account ? { ...player, account } : player;
           });
         }
         db.close();
