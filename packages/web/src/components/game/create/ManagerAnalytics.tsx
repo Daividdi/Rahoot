@@ -1,7 +1,7 @@
 "use client"
 
 import clsx from "clsx"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -172,6 +172,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const router = useRouter()
   const { socket } = useSocket()
   const [localList, setLocalList] = useState<any[]>(quizzList)
+  const localListRef = useRef<any[]>(quizzList)
+  localListRef.current = localList
   useEffect(() => { setLocalList(quizzList) }, [quizzList])
   const handleListChange = useCallback((newList: any[]) => { setLocalList(newList); onListChange?.(newList) }, [onListChange])
   const [expandedSession, setExpandedSession] = useState<string | null>(null)
@@ -210,16 +212,25 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankSaving, setBankSaving] = useState(false)
   const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
-  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; region?: string }
+  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[] }
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[] | null>(null)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankSearch, setBankSearch] = useState("")
+  const [bankLoadError, setBankLoadError] = useState<string | null>(null)
+  const [bankShow, setBankShow] = useState<"all" | "played" | "unplayed" | "selected">("all")
+  const [bankLimit, setBankLimit] = useState(300)
+  const [bankRegion, setBankRegion] = useState("")
+  const bankReq = useRef(0)
+  const managerToken = () => { try { return sessionStorage.getItem("manager_auth_token") || "" } catch { return "" } }
   const fetchBankQuestions = (days?: number) => {
     if (!socket) return
-    setBankLoading(true)
-    ;(socket as any).timeout(30000).emit("manager:getQuestionBank", { days: days ?? diffDays }, (err: any, data: any) => {
+    const seq = ++bankReq.current
+    setBankLoading(true); setBankLoadError(null)
+    ;(socket as any).timeout(30000).emit("manager:getQuestionBank", { days: days ?? diffDays, token: managerToken() }, (err: any, data: any) => {
+      if (seq !== bankReq.current) return            // a newer request replaced this one
       setBankLoading(false)
       if (!err && data?.ok) setBankQuestions(data.questions)
+      else setBankLoadError(err ? "The server took too long to answer. Please try Refresh." : (data?.error || "Could not load the questions."))
     })
   }
   const [showBelow50, setShowBelow50] = useState(false)
@@ -264,13 +275,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     try { localStorage.setItem("rahoot.bankAuthor", bankAuthor.trim()) } catch {}
     setBankSaving(true)
     ;(socket as any).timeout(15000).emit("manager:saveQuestionBank",
-      { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: rFilter !== "all" ? rFilter : "", questionTitles: Array.from(bankSelected) },
+      { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: bankRegion || (rFilter !== "all" ? rFilter : ""), token: managerToken(),
+        createdAt: new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date()),
+        questionTitles: Array.from(bankSelected) },
       (err: any, data: any) => {
         setBankSaving(false)
         if (!err && data?.ok) {
           setBankSaved({ id: data.quizId, subject: data.quiz?.subject || bankTitle.trim() })
           setBankSelected(new Set()); setBankTitle("")
-          if (data.quiz) handleListChange([data.quiz, ...localList.filter((q: any) => q.id !== data.quiz.id)])
+          if (data.quiz) handleListChange([data.quiz, ...localListRef.current.filter((q: any) => q.id !== data.quiz.id)])
         } else setBankError(data?.error || "Could not save the quiz. Please try again.")
       }
     )
@@ -2400,7 +2413,14 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           bankMinError === n ? "bg-primary text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}%+</button>
                     ))}
                   </div>
-                  <input value={bankSearch} onChange={e => setBankSearch(e.target.value)} placeholder="Search question or quiz…"
+                  <div className="flex rounded-lg overflow-hidden border border-gray-200">
+                    {([["all", "All"], ["unplayed", "Not played"], ["played", "Played"], ["selected", "Selected"]] as const).map(([k, label], i) => (
+                      <button key={k} onClick={() => { setBankShow(k); setBankLimit(300) }}
+                        className={clsx("px-3 py-1 text-xs font-semibold transition-colors", i > 0 ? "border-l border-gray-200" : "",
+                          bankShow === k ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
+                    ))}
+                  </div>
+                  <input value={bankSearch} onChange={e => { setBankSearch(e.target.value); setBankLimit(300) }} placeholder="Search question or quiz…"
                     className="w-56 rounded-lg border border-gray-200 px-3 py-1 text-xs text-gray-700 outline-none focus:border-primary" />
                   <button onClick={() => { setBankQuestions(null); fetchBankQuestions() }} disabled={bankLoading}
                     className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40">
@@ -2412,20 +2432,35 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
 
               {bankLoading && <div className="text-center py-12 text-sm text-gray-400">Loading questions…</div>}
+              {!bankLoading && bankLoadError && <div className="rounded-xl bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-600">{bankLoadError}</div>}
               {bankQuestions && (() => {
                 const sq = bankSearch.trim().toLowerCase()
+                const rf = (rFilter || "all").toLowerCase()
+                const inRegion = (q: BankQuestion) => rf === "all" || !q.regions?.length ||
+                  q.regions.some(r => r.toLowerCase().includes("global") || r.toLowerCase().includes(rf))
                 const filtered_dq = bankQuestions.filter(q =>
+                  (bankShow !== "selected" || bankSelected.has(q.questionTitle)) &&
+                  (bankShow !== "played" || q.errorRate != null) &&
+                  (bankShow !== "unplayed" || q.errorRate == null) &&
                   (bankMinError === 0 || (q.errorRate != null && q.errorRate >= bankMinError)) &&
-                  (!rFilter || rFilter === "all" || !q.region || q.region.toLowerCase().includes(rFilter.toLowerCase())) &&
+                  inRegion(q) &&
                   (!sq || q.questionTitle.toLowerCase().includes(sq) || q.quizzes.some(n => n.toLowerCase().includes(sq))))
-                const shown = filtered_dq.slice(0, 300)
-                const allSelected = filtered_dq.length > 0 && filtered_dq.every(q => bankSelected.has(q.questionTitle))
+                const shown = filtered_dq.slice(0, bankLimit)
+                const hiddenSelected = [...bankSelected].filter(t => !shown.some(q => q.questionTitle === t)).length
+                const allSelected = shown.length > 0 && shown.every(q => bankSelected.has(q.questionTitle))
                 return (
                   <div className="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
                     {/* Save bar */}
                     {bankSelected.size > 0 && (
                       <div className="px-5 py-3 border-b border-gray-100 bg-primary/5 flex items-center gap-3 flex-wrap">
                         <span className="text-sm font-semibold text-primary">{bankSelected.size} question{bankSelected.size !== 1 ? "s" : ""} selected</span>
+                        {hiddenSelected > 0 && <button onClick={() => setBankShow("selected")} className="text-xs font-semibold text-amber-600 underline">{hiddenSelected} not on screen — review</button>}
+                        <select value={bankRegion || (rFilter !== "all" ? ({ BR: "Brazil (BR)", MY: "Malaysia (MY)", CN: "China (CN)" } as any)[rFilter] || "" : "")}
+                          onChange={e => setBankRegion(e.target.value)}
+                          className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-primary">
+                          <option value="">Region: same as the questions</option>
+                          {["Brazil (BR)", "Malaysia (MY)", "China (CN)", "Global (All teams)"].map(r => <option key={r} value={r}>{r}</option>)}
+                        </select>
                         <input value={bankTitle} onChange={e => setBankTitle(e.target.value)}
                           className="flex-1 min-w-40 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-primary"
                           placeholder="Quiz name (required)" />
@@ -2453,8 +2488,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {/* Header */}
                     <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50/60 flex items-center gap-3">
                       <input type="checkbox" checked={allSelected} onChange={() => {
-                        if (allSelected) setBankSelected(prev => { const n = new Set(prev); filtered_dq.forEach(q => n.delete(q.questionTitle)); return n })
-                        else setBankSelected(prev => { const n = new Set(prev); filtered_dq.forEach(q => n.add(q.questionTitle)); return n })
+                        if (allSelected) setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.delete(q.questionTitle)); return n })
+                        else setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.add(q.questionTitle)); return n })
                       }} className="w-4 h-4 rounded border-gray-300 accent-primary cursor-pointer" />
                       <span className="flex-1 text-[10px] font-bold uppercase tracking-widest text-gray-400">Question</span>
                       <span className="w-20 text-[10px] font-bold uppercase tracking-widest text-gray-400 text-center">Last seen</span>
@@ -2467,7 +2502,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       <div className="py-16 text-center text-sm text-gray-400">{sq ? "No question matches this search" : `No questions with ${bankMinError}%+ error rate yet`}</div>
                     ) : (
                       <div style={{ maxHeight: "600px", overflowY: "auto" }}>
-                        {filtered_dq.length > shown.length && <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50/60">Showing {shown.length} of {filtered_dq.length} questions — type in the search box to narrow it down.</div>}
+                        {filtered_dq.length > shown.length && <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50/60">Showing {shown.length} of {filtered_dq.length} questions — search or use the filters to narrow it down, or scroll to the end for more.</div>}
                         {shown.map((q, i) => {
                           const sel = bankSelected.has(q.questionTitle)
                           const er = q.errorRate ?? 0
@@ -2494,6 +2529,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                             </div>
                           )
                         })}
+                        {filtered_dq.length > shown.length && (
+                          <button onClick={() => setBankLimit(l => l + 300)} className="w-full py-3 text-sm font-semibold text-primary hover:bg-primary/5">
+                            Show {Math.min(300, filtered_dq.length - shown.length)} more
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

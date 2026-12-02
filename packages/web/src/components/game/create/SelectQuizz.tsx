@@ -344,13 +344,11 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all" }
         return pb - pa
       }
       if (sortBy === "questions") return (b.questions?.length || 0) - (a.questions?.length || 0)
-      // "recent" sort: played quizzes first (by lastPlayedAt desc), never-played at bottom (by createdAt desc)
-      const playedA = !!(a.lastPlayedAt)
-      const playedB = !!(b.lastPlayedAt)
-      if (!playedA && !playedB) return parseDateStr(b.createdAt || "") - parseDateStr(a.createdAt || "")
-      if (!playedA) return 1
-      if (!playedB) return -1
-      return parseDateStr(b.lastPlayedAt) - parseDateStr(a.lastPlayedAt)
+      // "recent" sort: latest activity first — played (lastPlayedAt) or created (createdAt) — so a
+      // quiz that was just created shows at the top instead of under every played quiz
+      const actA = Math.max(parseDateStr(a.lastPlayedAt || "") || 0, parseDateStr(a.createdAt || "") || 0)
+      const actB = Math.max(parseDateStr(b.lastPlayedAt || "") || 0, parseDateStr(b.createdAt || "") || 0)
+      return actB - actA
     })
 
   const getQuizAccuracy = (quiz: any) => {

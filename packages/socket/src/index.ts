@@ -183,6 +183,34 @@ const port = 3001
 
 // 60s cache for the difficult-questions analytics (expensive full scan), keyed by period filter
 const difficultQuestionsCache = new Map<string, { at: number; questions: any[] }>()
+// 60s cache for the full question bank (reads every quiz file); cleared when a bank quiz is saved
+const questionBankCache = new Map<string, { at: number; questions: any[] }>()
+
+// Question-bank events expose questions and answer keys, so they need a manager socket:
+// one that passed manager:auth, or that sends the manager password with the request
+// (covers a socket that reconnected and lost its flag).
+function isManagerSocket(socket: any, args: any): boolean {
+  if (socket?.data?.isManager) return true
+  try {
+    const token = typeof args?.token === "string" ? args.token : ""
+    if (token && token === Config.game().managerPassword) { socket.data.isManager = true; return true }
+  } catch {}
+  return false
+}
+
+// "MY", "malaysia", "Malaysia (MY)" -> the label the quiz editor stores.
+const QUIZ_REGIONS = ["Brazil (BR)", "Malaysia (MY)", "China (CN)", "Global (All teams)"]
+function canonicalRegion(value: any): string {
+  const v = String(value || "").trim().toLowerCase()
+  if (!v || v === "all") return ""
+  const exact = QUIZ_REGIONS.find(r => r.toLowerCase() === v)
+  if (exact) return exact
+  if (v === "br" || v.includes("brazil")) return "Brazil (BR)"
+  if (v === "my" || v.includes("malaysia")) return "Malaysia (MY)"
+  if (v === "cn" || v.includes("china")) return "China (CN)"
+  if (v.includes("global")) return "Global (All teams)"
+  return ""
+}
 
 console.log(`Socket server running on port ${port}`)
 io.listen(Number(port))
@@ -209,6 +237,7 @@ io.on("connection", (socket) => {
         socket.emit("manager:errorMessage", "Invalid password")
         return
       }
+      ;(socket.data as any).isManager = true
       socket.emit("manager:quizzList", Config.quizz())
     } catch (error) {
       console.error("Failed to read game config:", error)
@@ -1213,10 +1242,13 @@ io.on("connection", (socket) => {
   // deduplicated by title, with play stats attached when there are any.
   socket.on("manager:getQuestionBank", (args: any, callback?: any) => {
     if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
     try {
       const fs = require("fs")
       const path = require("path")
       const days = Number(args?.days) > 0 ? Math.floor(Number(args.days)) : 0
+      const cached = questionBankCache.get(String(days))
+      if (cached && Date.now() - cached.at < 60_000) { callback({ ok: true, questions: cached.questions }); return }
       const d = db()
       const dateFilter = days > 0 ? " AND s.ended_at >= ?" : ""
       const params = days > 0 ? [new Date(Date.now() - days * 86_400_000).toISOString()] : []
@@ -1248,9 +1280,11 @@ io.on("connection", (socket) => {
           for (const q of (quiz.questions || [])) {
             const t = (q.question || "").trim()
             if (!t) continue
-            const b = bank[t] || (bank[t] = { questionTitle: t, quizzes: [] as string[], region: quiz.region || "", createdBy: quiz.createdBy || "" })
+            const b = bank[t] || (bank[t] = { questionTitle: t, quizzes: [] as string[], regions: [] as string[] })
             const name = (quiz.subject || "").trim()
             if (name && !b.quizzes.includes(name)) b.quizzes.push(name)
+            const reg = (quiz.region || "").trim()
+            if (reg && !b.regions.includes(reg)) b.regions.push(reg)
           }
         } catch {}
       }
@@ -1267,6 +1301,7 @@ io.on("connection", (socket) => {
           lastAnswered: st?.last || null,
         }
       }).sort((a: any, b: any) => (b.errorRate ?? -1) - (a.errorRate ?? -1) || b.timesAnswered - a.timesAnswered || a.questionTitle.localeCompare(b.questionTitle))
+      questionBankCache.set(String(days), { at: Date.now(), questions: result })
       callback({ ok: true, questions: result })
     } catch (err: any) {
       callback({ ok: false, error: String(err) })
@@ -1274,8 +1309,12 @@ io.on("connection", (socket) => {
   })
 
   // ── Save question bank ─────────────────────────────────────────────────────
-  socket.on("manager:saveQuestionBank", ({ title, questionTitles, createdBy, region }: any, callback: any) => {
+  socket.on("manager:saveQuestionBank", (args: any, callback: any) => {
     if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
+    const { title, questionTitles, createdBy, region, createdAt } = args || {}
+    if (!String(title || "").trim()) { callback({ ok: false, error: "Please give the quiz a name." }); return }
+    if (!String(createdBy || "").trim()) { callback({ ok: false, error: "Please enter the author's name." }); return }
     try {
       const fs = require("fs")
       const path = require("path")
@@ -1315,17 +1354,20 @@ io.on("connection", (socket) => {
       const bankId = `question-bank-${Date.now()}.json`
       const bankQuiz = {
         id: bankId,
-        subject: (title || "").trim() || "Question Bank",
-        createdBy: (createdBy || "").trim() || "Manager",
-        region: (region || "").trim() || top("region") || undefined,
+        subject: String(title).trim(),
+        createdBy: String(createdBy).trim(),
+        region: canonicalRegion(region) || canonicalRegion(top("region")) || "Global (All teams)",
         category: top("category") || undefined,
         group: top("group") || undefined,
-        createdAt: new Date().toLocaleDateString("pt-BR") + ", " + new Date().toLocaleTimeString("pt-BR"),
+        // the browser's local time, in the same format the quiz editor writes
+        createdAt: /^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/.test(String(createdAt || "")) ? String(createdAt)
+          : new Date().toLocaleDateString("en-GB") + ", " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
         lastPlayedAt: "",
         questions: found,
         lastSessionStats: [],
       }
       fs.writeFileSync(path.join(dir, bankId), JSON.stringify(bankQuiz, null, 2))
+      questionBankCache.clear()
       callback({ ok: true, quizId: bankId, count: found.length, quiz: bankQuiz })
     } catch (err: any) {
       callback({ ok: false, error: String(err) })
