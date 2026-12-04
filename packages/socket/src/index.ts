@@ -179,6 +179,42 @@ function displayNameForLdapPlayer(realNameSql: string): string {
 }
 
 const registry = Registry.getInstance()
+
+// A bad message must never take the server down: every game lives in memory.
+process.on("uncaughtException", (err) => console.error("[fatal] uncaught exception:", err))
+process.on("unhandledRejection", (err) => console.error("[fatal] unhandled rejection:", err))
+
+// Browsers (clientId) that passed manager:auth in this server run. A host page that
+// reloads gets a new socket without the flag; its clientId still proves the login.
+const managerClients = new Set<string>()
+
+// Manager events are gated in one place (see io.on("connection")). manager:auth
+// is the login itself; manager:reconnect is matched to the game's own host clientId.
+const UNGATED_MANAGER_EVENTS = new Set(["manager:auth", "manager:reconnect"])
+
+// Quiz ids become file names: letters, digits, dot, dash, underscore only.
+const SAFE_QUIZ_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/
+const isSafeQuizId = (id: any) => typeof id === "string" && SAFE_QUIZ_ID.test(id) && !id.includes("..")
+
+// Failed-password limiter, keyed by whatever the caller chooses (IP, account).
+const failures = new Map<string, number[]>()
+function tooManyFailures(key: string, max: number, windowMs: number): boolean {
+  const now = Date.now()
+  const list = (failures.get(key) || []).filter((t) => now - t < windowMs)
+  failures.set(key, list)
+  return list.length >= max
+}
+function recordFailure(key: string) {
+  const list = failures.get(key) || []
+  list.push(Date.now())
+  failures.set(key, list)
+}
+// The caller IP as the proxy reports it, or "" when no proxy says (e.g. the socket is
+// reached through another container): then every caller would share one address, so
+// per-IP limits are skipped and only per-account limits apply.
+const clientIp = (socket: any): string =>
+  String(socket.handshake.headers["x-real-ip"] || socket.handshake.headers["x-forwarded-for"] || "")
+    .split(",")[0].trim()
 // In-memory cache: gameId → last fullResults payload
 const lastSessionResults = new Map<string, { quizId: string; quizTitle: string; players: any[] }>()
 
@@ -200,6 +236,8 @@ const questionBankCache = new Map<string, { at: number; questions: any[] }>()
 // (covers a socket that reconnected and lost its flag).
 function isManagerSocket(socket: any, args: any): boolean {
   if (socket?.data?.isManager) return true
+  const cid = socket?.handshake?.auth?.clientId
+  if (cid && managerClients.has(cid)) { socket.data.isManager = true; return true }
   try {
     const token = typeof args?.token === "string" ? args.token : ""
     if (token && token === Config.game().managerPassword) { socket.data.isManager = true; return true }
@@ -227,13 +265,36 @@ io.listen(Number(port))
 io.on("connection", (socket) => {
   console.log(`A user connected: socketId: ${socket.id}, clientId: ${socket.handshake.auth.clientId}`)
 
-  socket.on("player:reconnect", ({ gameId }) => {
+  // One gate for every manager event (and room creation), instead of a check in
+  // each handler. A refused call gets its callback answered so the page does not hang.
+  socket.use((packet, next) => {
+    const [event, ...args] = packet as any[]
+    const gated = event === "game:create" || (String(event).startsWith("manager:") && !UNGATED_MANAGER_EVENTS.has(event))
+    if (!gated || isManagerSocket(socket, args[0])) return next()
+    console.warn(`[auth] refused ${event} from ${clientIp(socket) || socket.handshake.address}`)
+    const cb = args.find((a) => typeof a === "function")
+    if (cb) { try { cb({ ok: false, success: false, error: "Not authorized" }) } catch {} }
+  })
+
+  // Errors inside one handler are logged and contained, never fatal.
+  const rawOn = socket.on.bind(socket) as any
+  ;(socket as any).on = (event: string, handler: (...a: any[]) => any) =>
+    rawOn(event, (...a: any[]) => {
+      try {
+        const r = handler(...a)
+        if (r && typeof r.catch === "function") r.catch((e: any) => console.error(`[socket] ${event} failed:`, e))
+      } catch (e) {
+        console.error(`[socket] ${event} failed:`, e)
+      }
+    })
+
+  socket.on("player:reconnect", ({ gameId }: any = {}) => {
     const game = registry.getPlayerGame(gameId, socket.handshake.auth.clientId)
     if (game) { game.reconnect(socket); return; }
     socket.emit("game:reset", "Game not found")
   })
 
-  socket.on("manager:reconnect", ({ gameId }) => {
+  socket.on("manager:reconnect", ({ gameId }: any = {}) => {
     const game = registry.getManagerGame(gameId, socket.handshake.auth.clientId)
     if (game) { game.reconnect(socket); return; }
     socket.emit("game:reset", "Game expired")
@@ -242,11 +303,18 @@ io.on("connection", (socket) => {
   socket.on("manager:auth", (password) => {
     try {
       const config = Config.game()
+      const ipKey = "mgr:" + (clientIp(socket) || socket.handshake.auth.clientId || socket.id)
+      if (tooManyFailures(ipKey, 10, 10 * 60_000)) {
+        socket.emit("manager:errorMessage", "Too many attempts. Try again in a few minutes.")
+        return
+      }
       if (password !== config.managerPassword) {
+        recordFailure(ipKey)
         socket.emit("manager:errorMessage", "Invalid password")
         return
       }
       ;(socket.data as any).isManager = true
+      if (socket.handshake.auth.clientId) managerClients.add(socket.handshake.auth.clientId)
       socket.emit("manager:quizzList", Config.quizz())
     } catch (error) {
       console.error("Failed to read game config:", error)
@@ -336,7 +404,7 @@ io.on("connection", (socket) => {
   )
 
   socket.on("player:selectedAnswer", ({ gameId, data }) =>
-    withGame(gameId, socket, (game) => game.selectAnswer(socket, data.answerKey)),
+    withGame(gameId, socket, (game) => game.selectAnswer(socket, data?.answerKey)),
   )
 
   socket.on("player:joinTeam", ({ gameId, data }: any) =>
@@ -352,7 +420,7 @@ io.on("connection", (socket) => {
   )
 
   socket.on("manager:showLeaderboard", ({ gameId }) =>
-    withGame(gameId, socket, (game) => game.showLeaderboard()),
+    withGame(gameId, socket, (game) => { if (game.manager.id === socket.id) game.showLeaderboard() }),
   )
 
   socket.on("manager:cancelQuestion", ({ gameId, questionIndex }: any) =>
@@ -372,11 +440,11 @@ io.on("connection", (socket) => {
   )
 
   socket.on("manager:setAutoPlay", ({ gameId, enabled }: any) =>
-    withGame(gameId, socket, (game: any) => game.setAutoPlay(enabled)),
+    withGame(gameId, socket, (game: any) => { if (game.manager.id === socket.id) game.setAutoPlay(enabled) }),
   )
 
   socket.on("manager:cancelAutoPlay", ({ gameId }: any) =>
-    withGame(gameId, socket, (game: any) => game.cancelAutoPlay()),
+    withGame(gameId, socket, (game: any) => { if (game.manager.id === socket.id) game.cancelAutoPlay() }),
   )
 
   // Broadcast emoji reaction from a player to everyone in the game room (manager + all players)
@@ -888,7 +956,11 @@ io.on("connection", (socket) => {
     try {
       const uploadDir = path.join(process.cwd(), "../web/public/uploads");
       if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
-      const fileExt = path.extname(fileName);
+      const fileExt = String(path.extname(String(fileName || ""))).toLowerCase();
+      if (![".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp3", ".mp4", ".webm", ".ogg", ".wav"].includes(fileExt)) {
+        callback({ success: false, error: "File type not allowed" });
+        return;
+      }
       const safeName = "img-" + Date.now() + fileExt;
       const filePath = path.join(uploadDir, safeName);
       fs.writeFileSync(filePath, fileBuffer);
@@ -904,7 +976,8 @@ io.on("connection", (socket) => {
       const path = require("path");
       const dir = findQuizDir();
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-      const safeName = newQuiz.id || (newQuiz.subject.toLowerCase().replace(/[^a-z0-9]/g, '-') + "-" + Date.now() + ".json");
+      const safeName = newQuiz.id || (String(newQuiz.subject || "quiz").toLowerCase().replace(/[^a-z0-9]/g, '-') + "-" + Date.now() + ".json");
+      if (!isSafeQuizId(safeName)) { console.warn("[quiz] refused unsafe id"); return; }
       const filePath = path.join(dir, safeName.endsWith('.json') ? safeName : safeName + '.json');
       // Editing an existing quiz reuses this same event, and the editor's
       // client-side copy can go stale (e.g. someone runs the quiz while the
@@ -930,6 +1003,7 @@ io.on("connection", (socket) => {
     try {
       const fs = require("fs");
       const path = require("path");
+      if (!isSafeQuizId(id)) return;
       const dir = findQuizDir();
       const jsonPath = path.join(dir, id + (id.endsWith('.json') ? '' : '.json'));
       if (fs.existsSync(jsonPath)) fs.unlinkSync(jsonPath);
@@ -942,6 +1016,7 @@ io.on("connection", (socket) => {
     try {
       const fs = require("fs");
       const path = require("path");
+      if (!isSafeQuizId(id)) return;
       const dir = findQuizDir();
       const jsonPath = path.join(dir, id + (id.endsWith('.json') ? '' : '.json'));
       if (fs.existsSync(jsonPath)) {
@@ -1118,8 +1193,16 @@ io.on("connection", (socket) => {
   socket.on("player:ldapAuth", async ({ username, password }, callback) => {
     if (typeof callback !== "function") return
     if (!username || !password) { callback({ ok: false, error: "Username and password required" }); return }
+    const acctKey = "ad:" + String(username).trim().toLowerCase()
+    const ip = clientIp(socket)
+    const ipKey = ip ? "adip:" + ip : ""
+    if (tooManyFailures(acctKey, 5, 15 * 60_000) || (ipKey && tooManyFailures(ipKey, 20, 15 * 60_000))) {
+      callback({ ok: false, error: "Too many attempts. Wait 15 minutes and try again." })
+      return
+    }
     try {
       const result = await ldapAuthenticate(String(username).trim(), String(password))
+      if (!result.ok) { recordFailure(acctKey); if (ipKey) recordFailure(ipKey) }
       if (result.ok) {
         if (result.displayName) try {
           const now = new Date().toISOString()
@@ -1422,11 +1505,13 @@ io.on("connection", (socket) => {
     if (!player) return;
 
     if (!game.started) {
-      game.players = game.players.filter((p) => p.id !== socket.id)
+      // Kept in the room but hidden: a locked phone or a reload gets the same
+      // place back through player:reconnect or by entering the code again.
+      player.connected = false
       io.to(game.manager.id).emit("manager:removePlayer", player.id)
-      io.to(game.gameId).emit("game:totalPlayers", game.players.length)
+      io.to(game.gameId).emit("game:totalPlayers", game.players.filter((p) => p.connected !== false).length)
       io.to(game.gameId).emit("game:roomPlayers" as any, buildRoomList(game))
-      console.log(`Removed player ${player.username} from game ${game.gameId}`)
+      console.log(`Player ${player.username} left the lobby of ${game.gameId} (held)`)
       return
     }
 

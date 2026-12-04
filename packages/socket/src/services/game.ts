@@ -23,6 +23,10 @@ type QuestionHistoryEntry = {
 class Game {
   io: Server
   finished = false
+  // True only while the answer timer runs; answers outside it are ignored.
+  acceptingAnswers = false
+  // True from the start of a round until its results are out; blocks a second "next".
+  roundRunning = false
 
   gameId: string
   manager: {
@@ -162,8 +166,11 @@ class Game {
     )
 
     if (isAlreadyConnected) {
-      socket.emit("game:errorMessage", "Player already connected")
-
+      // Same browser entering the code again (reload, second tab, locked phone):
+      // the newest connection takes the place over instead of being refused.
+      this.takeOverPlayer(isAlreadyConnected, socket)
+      if (avatarUrl) (isAlreadyConnected as any).avatarUrl = avatarUrl
+      socket.emit("game:successJoin", this.gameId)
       return
     }
 
@@ -273,6 +280,38 @@ class Game {
     console.log(`Manager reconnected to game ${this.inviteCode}`)
   }
 
+  // Moves a player to a new socket. The old socket, if still open, is told and
+  // dropped from the room, so the newest page always wins.
+  private takeOverPlayer(player: Player, socket: Socket) {
+    const oldSocketId = player.id
+    if (oldSocketId !== socket.id) {
+      const old = this.io.sockets.sockets.get(oldSocketId)
+      if (old?.connected) {
+        old.leave(this.gameId)
+        old.emit("game:reset", "You joined from another tab or device")
+      }
+    }
+    socket.join(this.gameId)
+    player.id = socket.id
+    player.connected = true
+    if (this.playerStatus.has(oldSocketId) && oldSocketId !== socket.id) {
+      this.playerStatus.set(socket.id, this.playerStatus.get(oldSocketId)!)
+      this.playerStatus.delete(oldSocketId)
+    }
+    if (!this.started) {
+      this.io.to(this.manager.id).emit("manager:newPlayer", player)
+      this.io.to(this.gameId).emit("game:totalPlayers", this.connectedCount())
+      this.io.to(this.gameId).emit("game:roomPlayers" as any, this.players
+        .filter((p) => p.connected !== false)
+        .map((p) => ({ id: p.id, username: p.username, avatarUrl: (p as any).avatarUrl || null })))
+    }
+    return oldSocketId
+  }
+
+  connectedCount() {
+    return this.players.filter((p) => p.connected !== false).length
+  }
+
   private reconnectPlayer(socket: Socket) {
     const { clientId } = socket.handshake.auth
     const player = this.players.find((p) => p.clientId === clientId)
@@ -281,19 +320,9 @@ class Game {
       return
     }
 
-    if (player.connected) {
-      socket.emit("game:reset", "Player already connected")
+    const oldSocketId = this.takeOverPlayer(player, socket)
 
-      return
-    }
-
-    socket.join(this.gameId)
-
-    const oldSocketId = player.id
-    player.id = socket.id
-    player.connected = true
-
-    const status = this.playerStatus.get(oldSocketId) ||
+    const status = this.playerStatus.get(socket.id) || this.playerStatus.get(oldSocketId) ||
       this.lastBroadcastStatus || {
         name: STATUS.WAIT,
         data: { text: "Waiting for players" },
@@ -361,6 +390,9 @@ class Game {
     }
 
     this.started = true
+    // Players who left the lobby and never came back are not part of the game.
+    this.players = this.players.filter((p) => p.connected !== false)
+    this.io.to(this.gameId).emit("game:totalPlayers", this.players.length)
 
     this.broadcastStatus(STATUS.SHOW_START, {
       time: 3,
@@ -382,6 +414,9 @@ class Game {
       return
     }
 
+    this.roundRunning = true
+    this.acceptingAnswers = false
+    this.round.playersAnswers = []
     this.playerStatus.clear()
 
     this.io.to(this.gameId).emit("game:updateQuestion", {
@@ -414,6 +449,7 @@ class Game {
     }
 
     this.round.startTime = Date.now()
+    this.acceptingAnswers = true
 
     this.broadcastStatus(STATUS.SELECT_ANSWER, {
       question: question.question,
@@ -428,12 +464,18 @@ class Game {
     })
 
     await this.startCooldown(question.time)
+    this.acceptingAnswers = false
 
     if (!this.started) {
+      this.roundRunning = false
       return
     }
 
-    this.showResults(question)
+    try {
+      this.showResults(question)
+    } finally {
+      this.roundRunning = false
+    }
   }
 
   showResults(question: any) {
@@ -454,7 +496,7 @@ class Game {
     const sortedPlayers = this.players
       .map((player) => {
         const playerAnswer = this.round.playersAnswers.find(
-          (a) => a.playerId === player.id,
+          (a) => a.playerId === player.clientId,
         )
 
         const isMultiple = Array.isArray(question.solution)
@@ -598,16 +640,21 @@ class Game {
     const player = this.players.find((player) => player.id === socket.id)
     const question = this.quizz.questions[this.round.currentQuestion]
 
-    if (!player) {
+    if (!player || !question || !this.acceptingAnswers) {
       return
     }
 
-    if (this.round.playersAnswers.find((p) => p.playerId === socket.id)) {
+    const valid = (v: any) => Number.isInteger(v) && v >= 0 && v < question.answers.length
+    if (Array.isArray(answerId) ? !answerId.length || !answerId.every(valid) : !valid(answerId)) {
+      return
+    }
+
+    if (this.round.playersAnswers.find((p) => p.playerId === player.clientId)) {
       return
     }
 
     this.round.playersAnswers.push({
-      playerId: player.id,
+      playerId: player.clientId,
       answerId: Array.isArray(answerId) ? [...answerId] : answerId,
       points: timeToPoint(this.round.startTime, question.time),
     })
@@ -622,7 +669,7 @@ class Game {
 
     this.io.to(this.gameId).emit("game:totalPlayers", this.players.length)
 
-    if (this.round.playersAnswers.length === this.players.length) {
+    if (this.round.playersAnswers.length >= this.connectedCount()) {
       this.abortCooldown()
     }
   }
@@ -634,6 +681,10 @@ class Game {
     }
 
     if (socket.id !== this.manager.id) {
+      return
+    }
+
+    if (this.roundRunning) {
       return
     }
 
