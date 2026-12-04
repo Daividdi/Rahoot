@@ -128,6 +128,11 @@ class Game {
     )
   }
 
+  // Called when the cleanup task closes a room whose host never came back.
+  expire() {
+    this.io.to(this.gameId).emit("game:reset", "The host left this room. Ask for the new room code.")
+  }
+
   broadcastStatus<T extends Status>(status: T, data: StatusDataMap[T]) {
     const statusData = { name: status, data }
     this.lastBroadcastStatus = statusData
@@ -230,11 +235,16 @@ class Game {
     }
   }
 
-  private reconnectManager(socket: Socket) {
-    if (this.manager.connected) {
-      socket.emit("game:reset", "Manager already connected")
-
-      return
+  reconnectManager(socket: Socket) {
+    // The newest host page wins. A reload can reach the server before the old
+    // socket's disconnect does, and refusing it used to send the host back to the
+    // start screen, where they created a new room with a new code.
+    if (this.manager.connected && this.manager.id !== socket.id) {
+      const old = this.io.sockets.sockets.get(this.manager.id)
+      if (old?.connected) {
+        old.leave(this.gameId)
+        old.emit("game:reset", "This room was opened in another tab")
+      }
     }
 
     socket.join(this.gameId)

@@ -258,6 +258,17 @@ io.on("connection", (socket) => {
     const quizzList = Config.quizz()
     const quizz = quizzList.find((q) => q.id === quizzId)
     if (!quizz) { socket.emit("game:errorMessage", "Quizz not found"); return; }
+    // A double click, a second tab or a reopened start page must not open a second
+    // room: the host gets their waiting room back, with its code and its players.
+    const clientId = socket.handshake.auth.clientId
+    const waiting = registry.getAllGames().find(
+      (g) => !g.started && g.manager.clientId === clientId && g.quizz.id === quizzId,
+    )
+    if (waiting) {
+      socket.emit("manager:gameCreated", { gameId: waiting.gameId, inviteCode: waiting.inviteCode })
+      setTimeout(() => waiting.reconnectManager(socket), 500)
+      return
+    }
     const game = new Game(io, socket, quizz, mode)
     registry.addGame(game)
   })
@@ -266,7 +277,7 @@ io.on("connection", (socket) => {
     const result = inviteCodeValidator.safeParse(inviteCode)
     if (result.error) { socket.emit("game:errorMessage", result.error.issues[0].message); return; }
     const game = registry.getGameByInviteCode(inviteCode)
-    if (!game) { socket.emit("game:errorMessage", "Game not found"); return; }
+    if (!game) { socket.emit("game:errorMessage", "Room not found. The code may have changed: ask the host for the current code."); return; }
     socket.emit("game:successRoom", game.gameId)
   })
 
@@ -1385,18 +1396,17 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     console.log(`A user disconnected : ${socket.id}`)
-    const managerGame = registry.getGameByManagerSocketId(socket.id)
-
-    if (managerGame) {
-      managerGame.manager.connected = false
-      registry.markGameAsEmpty(managerGame)
-      if (!managerGame.started) {
-        console.log("Reset game (manager disconnected)")
-        managerGame.abortCooldown()
-        io.to(managerGame.gameId).emit("game:reset", "Manager disconnected")
-        registry.removeGame(managerGame.gameId)
-        return
+    // A host socket can own more than one room; every one of them loses its host.
+    // A room that has not started is kept, code and players included: the host gets
+    // it back by reopening the page, and the cleanup task closes it after 5 minutes.
+    const managerGames = registry.getAllGames().filter((g) => g.manager.id === socket.id)
+    if (managerGames.length) {
+      for (const managerGame of managerGames) {
+        managerGame.manager.connected = false
+        registry.markGameAsEmpty(managerGame)
+        if (!managerGame.started) console.log(`Manager left lobby ${managerGame.inviteCode}; holding the room`)
       }
+      return
     }
 
     const game = registry.getGameByPlayerSocketId(socket.id)
