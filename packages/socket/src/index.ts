@@ -262,7 +262,7 @@ io.on("connection", (socket) => {
     // room: the host gets their waiting room back, with its code and its players.
     const clientId = socket.handshake.auth.clientId
     const waiting = registry.getAllGames().find(
-      (g) => !g.started && g.manager.clientId === clientId && g.quizz.id === quizzId,
+      (g) => !g.started && !g.finished && g.manager.clientId === clientId && g.quizz.id === quizzId,
     )
     if (waiting) {
       socket.emit("manager:gameCreated", { gameId: waiting.gameId, inviteCode: waiting.inviteCode })
@@ -1403,6 +1403,13 @@ io.on("connection", (socket) => {
     if (managerGames.length) {
       for (const managerGame of managerGames) {
         managerGame.manager.connected = false
+        if (managerGame.finished) {
+          // A finished room has nothing to hold: close it as before v1.61.
+          managerGame.abortCooldown()
+          io.to(managerGame.gameId).emit("game:reset", "Manager disconnected")
+          registry.removeGame(managerGame.gameId)
+          continue
+        }
         registry.markGameAsEmpty(managerGame)
         if (!managerGame.started) console.log(`Manager left lobby ${managerGame.inviteCode}; holding the room`)
       }

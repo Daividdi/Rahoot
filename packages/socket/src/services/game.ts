@@ -22,6 +22,7 @@ type QuestionHistoryEntry = {
 
 class Game {
   io: Server
+  finished = false
 
   gameId: string
   manager: {
@@ -663,6 +664,8 @@ class Game {
 
     if (isLastRound) {
       this.started = false
+      // started=false also means "not started yet"; this tells a finished room apart.
+      this.finished = true
       this.reviewIndex = 0
       this._sendReviewQuestion()
       return
