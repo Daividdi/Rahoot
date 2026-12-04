@@ -99,9 +99,18 @@ async function backfillAbbreviatedDisplayNames(): Promise<void> {
   if (abbreviatedDisplayNameBackfillRunning) return
   abbreviatedDisplayNameBackfillRunning = true
   try {
+    // ldap_players (abbreviated names from AD logins) plus players who have games but no AD
+    // account on their row (they join with their full name, e.g. through Moodle): their
+    // unique AD match gives the account shown in the Excel report.
     const abbreviations = db().prepare(`
       SELECT lp.real_name AS abbrev
-        FROM ldap_players lp
+        FROM (
+          SELECT real_name FROM ldap_players
+          UNION
+          SELECT p.real_name FROM players p
+           WHERE (p.account IS NULL OR p.account = '')
+             AND EXISTS (SELECT 1 FROM session_players sp WHERE sp.player_id = p.id)
+        ) lp
        WHERE TRIM(lp.real_name) <> ''
          AND NOT EXISTS (
            SELECT 1 FROM ldap_identities i

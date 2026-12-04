@@ -500,12 +500,16 @@ function matchingAbbreviationCandidates(
   abbrev: string,
   candidates: Array<{ displayName: string; account: string }>,
 ): Map<string, { displayName: string; account: string }> {
-  const expected = abbrev.trim().toLowerCase()
+  const squash = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase()
+  const expected = squash(abbrev)
   const accounts = new Map<string, { displayName: string; account: string }>()
   for (const candidate of candidates) {
     const account = candidate.account.trim()
     const displayName = candidate.displayName.trim()
-    if (!account || !displayName || abbreviateForUsername(displayName).toLowerCase() !== expected) continue
+    // the abbreviated form ("Goh Von") or the full AD name itself ("Goh Yee Von", e.g. players
+    // who join through Moodle with their full name and no AD login on the player row)
+    if (!account || !displayName) continue
+    if (squash(abbreviateForUsername(displayName)) !== expected && squash(displayName) !== expected) continue
     const key = account.toLowerCase()
     if (!accounts.has(key)) accounts.set(key, { displayName, account })
   }
