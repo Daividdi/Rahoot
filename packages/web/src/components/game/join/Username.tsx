@@ -91,18 +91,31 @@ const buildAvatarUrl = (seed: string, skin: string, hair: string, hairColor: str
   return url
 }
 
+// Shared with the solo page. A remembered name only counts when the AD account it came
+// from was remembered with it; a name saved before accounts were stored (or typed by hand)
+// is dropped, so the player signs in with AD once and gets the AD name back.
+const ACCOUNT_KEY = "rahoot_v2_account"
 function getStoredRealName(): string {
   try {
     const s = sessionStorage.getItem(STORAGE_KEY)
-    if (s) return s
-    if (localStorage.getItem(KEEP_KEY) === "1") return localStorage.getItem(STORAGE_KEY) || ""
+    if (s && sessionStorage.getItem(ACCOUNT_KEY)) return s
+    if (localStorage.getItem(KEEP_KEY) === "1") {
+      const l = localStorage.getItem(STORAGE_KEY) || ""
+      if (l && localStorage.getItem(ACCOUNT_KEY)) return l
+    }
+    sessionStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(STORAGE_KEY)
     return ""
   } catch { return "" }
 }
-function saveRealName(name: string): void {
+function saveRealName(name: string, account?: string): void {
   try {
     sessionStorage.setItem(STORAGE_KEY, name)
-    if (localStorage.getItem(KEEP_KEY) === "1") localStorage.setItem(STORAGE_KEY, name)
+    if (account) sessionStorage.setItem(ACCOUNT_KEY, account)
+    if (localStorage.getItem(KEEP_KEY) === "1") {
+      localStorage.setItem(STORAGE_KEY, name)
+      if (account) localStorage.setItem(ACCOUNT_KEY, account)
+    }
   } catch {}
 }
 const getStoredAvatar = (): string => { try { return localStorage.getItem(AVATAR_KEY) || "" } catch { return "" } }
@@ -199,7 +212,7 @@ const Username = () => {
       setAuthLoading(false)
       if (result?.ok) {
         const abbr = abbreviateName(result.fullName)
-        saveRealName(result.fullName)
+        saveRealName(result.fullName, result.account)
         setStoredName(result.fullName)
         setRealName(result.fullName)
         setNickname(abbr)
@@ -290,7 +303,7 @@ const Username = () => {
           </div>
           <p className="text-sm font-semibold text-gray-700">{storedName}</p>
         </div>
-        <button onClick={() => { try { sessionStorage.removeItem("rahoot_v2_name"); localStorage.removeItem("rahoot_v2_name"); localStorage.removeItem("rahoot_keep_logged") } catch {} reset(); setStep("register"); setRealName(""); setLdapUser(""); setLdapPass(""); setAuthError("") }} className="text-[10px] text-primary hover:underline">Not you?</button>
+        <button onClick={() => { try { sessionStorage.removeItem("rahoot_v2_name"); localStorage.removeItem("rahoot_v2_name"); sessionStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem("rahoot_keep_logged") } catch {} reset(); setStep("register"); setRealName(""); setLdapUser(""); setLdapPass(""); setAuthError("") }} className="text-[10px] text-primary hover:underline">Not you?</button>
       </div>
 
       {/* Avatar section */}

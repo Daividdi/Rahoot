@@ -212,29 +212,27 @@ export default function SoloGamePage() {
 
   useEffect(() => {
     try {
-      const urlName = (
-        searchParams.get("u") ||
-        searchParams.get("name") ||
-        ""
-      ).trim()
-      if (urlName) {
-        setRealName(urlName)
-        return
-      }
+      // Only an AD sign-in identifies a player: no name from the URL, and a remembered name
+      // is used only together with the AD account it came from. Names saved before accounts
+      // were stored are dropped, so the player signs in once and gets the AD name back.
       const session = sessionStorage.getItem(REAL_NAME_KEY)
-      if (session) {
+      const sessionAccount = sessionStorage.getItem(ACCOUNT_KEY) || ""
+      if (session && sessionAccount) {
         setRealName(session)
-        setAccount(sessionStorage.getItem(ACCOUNT_KEY) || "")
+        setAccount(sessionAccount)
         return
       }
       if (localStorage.getItem(KEEP_KEY) === "1") {
         const local = localStorage.getItem(REAL_NAME_KEY)
-        if (local) {
+        const localAccount = localStorage.getItem(ACCOUNT_KEY) || ""
+        if (local && localAccount) {
           setRealName(local)
-          setAccount(localStorage.getItem(ACCOUNT_KEY) || "")
+          setAccount(localAccount)
           return
         }
       }
+      sessionStorage.removeItem(REAL_NAME_KEY)
+      localStorage.removeItem(REAL_NAME_KEY)
       setNeedName(true)
     } catch {
       setNeedName(true)
