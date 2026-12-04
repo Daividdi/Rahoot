@@ -303,7 +303,7 @@ const Username = () => {
           </div>
           <p className="text-sm font-semibold text-gray-700">{storedName}</p>
         </div>
-        <button onClick={() => { try { sessionStorage.removeItem("rahoot_v2_name"); localStorage.removeItem("rahoot_v2_name"); sessionStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem("rahoot_keep_logged") } catch {} reset(); setStep("register"); setRealName(""); setLdapUser(""); setLdapPass(""); setAuthError("") }} className="text-[10px] text-primary hover:underline">Not you?</button>
+        <button onClick={() => { try { sessionStorage.removeItem("rahoot_v2_name"); localStorage.removeItem("rahoot_v2_name"); sessionStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem(ACCOUNT_KEY); localStorage.removeItem("rahoot_keep_logged") } catch {} reset(); setStep("register"); setRealName(""); setLdapUser(""); setLdapPass(""); setAuthError("") }} className="rounded-full px-3 py-2 text-sm font-semibold text-primary hover:underline">Not you?</button>
       </div>
 
       {/* Avatar section */}

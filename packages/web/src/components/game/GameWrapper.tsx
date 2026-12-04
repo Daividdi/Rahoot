@@ -56,6 +56,13 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
         />
       </div>
 
+      {!isConnected && statusName && (
+        <div role="status" className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-2 bg-amber-400 px-4 py-2 text-sm font-bold text-gray-900 shadow-lg">
+          <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-gray-900" />
+          Connection lost. Reconnecting...
+        </div>
+      )}
+
       {!isConnected && !statusName ? (
         <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-4">
           <Loader />

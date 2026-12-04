@@ -60,11 +60,12 @@ const Answers = ({
     setAnswered(true)
   }
 
+  // Music plays on the host screen only (players have a player record; the host does not).
   useEffect(() => {
-    if (video || audio) return
+    if (video || audio || player) return
     playMusic()
     return () => { stopMusic() }
-  }, [playMusic])
+  }, [playMusic, player])
 
   useEvent("game:cooldown", (sec) => { setCooldown(sec) })
   useEvent("game:playerAnswer", (count) => { setTotalAnswer(count); sfxPop() })

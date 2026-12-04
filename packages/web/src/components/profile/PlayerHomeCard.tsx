@@ -360,7 +360,7 @@ const PlayerHomeCard = () => {
         {/* Not you? overlay */}
         <button
           onClick={() => { clearStoredName(); setStoredName(""); setProfile(null); setLdapUser(""); setLdapPass(""); setAuthError(""); setKeepLoggedIn(false) }}
-          className="absolute right-3 top-3 rounded-full bg-white/75 px-2.5 py-1 text-[10px] font-semibold text-gray-400 shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-primary"
+          className="absolute right-3 top-3 rounded-full bg-white/75 px-3.5 py-2 text-sm font-semibold text-gray-400 shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-primary"
           title="Switch user"
         >
           Not you?
@@ -466,7 +466,7 @@ const PlayerHomeCard = () => {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <Input value={pin} onChange={(e) => setPin(e.target.value)} onKeyDown={onEnter(handleJoin)} placeholder="Game code" autoFocus />
+            <Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} onKeyDown={onEnter(handleJoin)} placeholder="Game code" autoFocus inputMode="numeric" pattern="[0-9]*" maxLength={6} enterKeyHint="go" autoComplete="off" className="text-center text-2xl! tracking-[0.3em] tabular-nums" />
             <div className="flex gap-2">
               <Button onClick={handleJoin} className="flex-1">Join</Button>
               <button

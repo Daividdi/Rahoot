@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
   --color-primary: #009edf;
   --color-primary-dark: #007ab8;
   --color-primary-deeper: #005f8a;
@@ -407,4 +408,15 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 }
 .avatar-home-float {
   animation: avatar-home-float 4.5s ease-in-out infinite;
+}
+
+/* People who turn on "reduce motion" get still screens: no looping bounce,
+   no endless confetti. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

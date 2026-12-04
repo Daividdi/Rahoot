@@ -48,6 +48,12 @@ const Room = () => {
         onChange={(e) => setInvitation(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Game PIN"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        maxLength={6}
+        enterKeyHint="go"
+        autoComplete="off"
+        className="text-center text-2xl! tracking-[0.3em] tabular-nums"
       />
       <Button onClick={handleJoin}>Join</Button>
     </Form>

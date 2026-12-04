@@ -18,18 +18,24 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
   const { players } = useManagerStore()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [totalPlayers, setTotalPlayers] = useState(0)
+  const displayUrl = String(webUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, "")
   const [teamCounts, setTeamCounts] = useState({ teamA: 0, teamB: 0 })
 
+  // Functional updates: players arriving in a burst must not overwrite each other.
+  // A player who comes back (new tab, reload) replaces their old entry.
   useEvent("manager:newPlayer", (player) => {
-    setPlayerList([...playerList, player])
+    setPlayerList((prev) => [
+      ...prev.filter((p) => p.id !== player.id && p.clientId !== player.clientId),
+      player,
+    ])
   })
 
   useEvent("manager:removePlayer", (playerId) => {
-    setPlayerList(playerList.filter((p) => p.id !== playerId))
+    setPlayerList((prev) => prev.filter((p) => p.id !== playerId))
   })
 
   useEvent("manager:playerKicked", (playerId) => {
-    setPlayerList(playerList.filter((p) => p.id !== playerId))
+    setPlayerList((prev) => prev.filter((p) => p.id !== playerId))
   })
 
   useEvent("game:totalPlayers", (total) => {
@@ -49,6 +55,11 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
       return
     }
 
+    const name = playerList.find((p) => p.id === playerId)?.username || "this player"
+    if (!window.confirm(`Remove ${name} from the room?`)) {
+      return
+    }
+
     socket?.emit("manager:kickPlayer", {
       gameId,
       playerId,
@@ -57,22 +68,22 @@ const Room = ({ data: { text, inviteCode } }: Props) => {
 
   return (
     <section className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-2">
-      <div className="mb-10 flex flex-col-reverse items-center gap-3 md:flex-row md:items-stretch">
-        <div className="flex flex-col gap-3 md:flex-row">
-          <div className="game-pin-out flex flex-col justify-center rounded-md bg-white px-6 py-4">
-            <p className="text-2xl font-bold">Join the game at</p>
-            <p className="w-60 text-lg font-extrabold break-all">{webUrl}</p>
-          </div>
-
-          <div className="game-pin-in flex flex-col justify-center rounded-md bg-white px-6 py-4 text-center md:rounded-l-none md:text-left">
-            <p className="text-2xl font-bold">Game PIN:</p>
-            <p className="text-6xl font-extrabold">{inviteCode}</p>
-          </div>
+      <div className="mb-8 flex w-full flex-col items-center gap-6 md:flex-row md:items-stretch md:justify-center md:gap-10">
+        <div className="flex flex-col items-center justify-center rounded-3xl bg-white/95 px-10 py-6 text-center shadow-2xl">
+          <p className="text-[clamp(1rem,1.6vw,1.75rem)] font-semibold text-gray-500">
+            Join at <span className="font-extrabold text-gray-900">{displayUrl}</span>
+          </p>
+          <p className="mt-3 text-[clamp(0.9rem,1.2vw,1.4rem)] font-bold uppercase tracking-[0.3em] text-gray-400">
+            Game PIN
+          </p>
+          <p className="text-[clamp(4rem,10vw,10rem)] leading-none font-black tracking-[0.06em] text-gray-900 tabular-nums">
+            {inviteCode}
+          </p>
         </div>
 
-        <div className="flex h-40 shrink-0 rounded-md bg-white p-2">
+        <div className="flex shrink-0 items-center rounded-3xl bg-white p-4 shadow-2xl">
           <QRCode
-            className="h-auto w-auto"
+            className="h-[clamp(10rem,30vh,22rem)] w-[clamp(10rem,30vh,22rem)]"
             value={`${webUrl}?pin=${inviteCode}`}
           />
         </div>
