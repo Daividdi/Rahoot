@@ -190,6 +190,8 @@ export interface SoloSubmitInput {
     questionTitle: string
     selectedAnswer: string
     isCorrect: boolean
+    /** Indexes picked; the server grades from these (older pages send only text). */
+    selected?: number[]
   }>
   points: number
 }
@@ -213,6 +215,33 @@ export interface SoloSubmitOk {
 
 export type SoloSubmitResponse = SoloSubmitOk | { ok: false; reason: "not_found" | "no_attempts_left" | "invalid_payload" | "solo_disabled" }
 
+function gradeSoloAnswers(raw: any[], questions: any[]) {
+  return questions.map((q, i) => {
+    const a = raw[i] || {}
+    const options: string[] = Array.isArray(q?.answers) ? q.answers : []
+    const inRange = (n: any) => Number.isInteger(n) && n >= 0 && n < options.length
+    let selected: number[]
+    if (Array.isArray(a.selected)) {
+      selected = [...new Set<number>(a.selected.filter(inRange))]
+    } else {
+      // Older pages send the chosen text only.
+      const text = String(a.selectedAnswer ?? "")
+      const whole = options.indexOf(text)
+      if (whole >= 0) selected = [whole]
+      else if (!text || text === "Not answered" || text === "Não respondeu") selected = []
+      else selected = text.split(", ").map((t) => options.indexOf(t)).filter((n) => n >= 0)
+    }
+    const solution: number[] = Array.isArray(q?.solution) ? q.solution : typeof q?.solution === "number" ? [q.solution] : []
+    const isCorrect = selected.length > 0 && selected.length === solution.length && selected.every((n) => solution.includes(n))
+    return {
+      questionTitle: String(q?.question ?? a.questionTitle ?? ""),
+      selectedAnswer: selected.length ? selected.map((n) => options[n]).join(", ") : "Not answered",
+      isCorrect,
+      selected,
+    }
+  })
+}
+
 export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
   if (!input.realName?.trim() || !input.quizId) {
     return { ok: false, reason: "invalid_payload" }
@@ -234,14 +263,18 @@ export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
     return { ok: false, reason: "no_attempts_left" }
   }
 
-  const answers = Array.isArray(input.answers) ? input.answers : []
-  const correct = answers.filter(a => a?.isCorrect === true).length
-  const incorrect = answers.filter(a => a && a.isCorrect !== true && a.selectedAnswer !== "Não respondeu").length
-  const unanswered = answers.filter(a => a?.selectedAnswer === "Não respondeu").length
-  const totalQ = correct + incorrect + unanswered
+  // Graded here against the quiz itself: what the page says about right/wrong
+  // is not trusted. Points are capped at what the right answers can earn.
+  const quizQuestions: any[] = Array.isArray(quiz.questions) ? quiz.questions : []
+  const answers = gradeSoloAnswers(Array.isArray(input.answers) ? input.answers : [], quizQuestions)
+  input.answers = answers
+  const correct = answers.filter(a => a.isCorrect).length
+  const unanswered = answers.filter(a => a.selected.length === 0).length
+  const incorrect = answers.length - correct - unanswered
+  const totalQ = answers.length
   const isPerfect = totalQ >= 3 && correct === totalQ
   const lg = longestStreak(answers)
-  const points = Math.round(Number(input.points) || 0)
+  const points = Math.max(0, Math.min(Math.round(Number(input.points) || 0), correct * 1000))
 
   const xpGained = xpForSession({
     rank: 1,

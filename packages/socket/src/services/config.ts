@@ -9,6 +9,8 @@ const getPath = (path: string = "") =>
     ? resolve(inContainerPath, path)
     : resolve(process.cwd(), "../../config", path)
 
+let quizzCache: { signature: string; list: any[] } | null = null
+
 class Config {
   static init() {
     const isConfigFolderExists = fs.existsSync(getPath())
@@ -119,6 +121,14 @@ class Config {
         .readdirSync(getPath("quizz"))
         .filter((file) => file.endsWith(".json"))
 
+      // Re-read only when a file was added, removed or changed since last time.
+      const signature = files
+        .map((file) => `${file}:${fs.statSync(getPath(`quizz/${file}`)).mtimeMs}`)
+        .join("|")
+      if (quizzCache && quizzCache.signature === signature) {
+        return structuredClone(quizzCache.list)
+      }
+
       const quizz: QuizzWithId[] = files.map((file) => {
         const data = fs.readFileSync(getPath(`quizz/${file}`), "utf-8")
         const config = JSON.parse(data)
@@ -131,7 +141,8 @@ class Config {
         }
       })
 
-      return quizz || []
+      quizzCache = { signature, list: quizz || [] }
+      return structuredClone(quizzCache.list)
     } catch (error) {
       console.error("Failed to read quizz config:", error)
 

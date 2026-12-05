@@ -23,6 +23,14 @@ type QuestionHistoryEntry = {
 class Game {
   io: Server
   finished = false
+  // Results are written once per game, by the server, when the podium first shows.
+  resultsSaved = false
+  onFinished: ((game: Game) => void) | null = null
+  // Ordering of status messages, so a returning player gets the newest screen
+  // (a per-player result must not win over a leaderboard broadcast after it).
+  private statusSeq = 0
+  private lastBroadcastSeq = 0
+  private playerStatusSeq = new Map<string, number>()
   // True only while the answer timer runs; answers outside it are ignored.
   acceptingAnswers = false
   // True from the start of a round until its results are out; blocks a second "next".
@@ -141,7 +149,9 @@ class Game {
   broadcastStatus<T extends Status>(status: T, data: StatusDataMap[T]) {
     const statusData = { name: status, data }
     this.lastBroadcastStatus = statusData
+    this.lastBroadcastSeq = ++this.statusSeq
     this.io.to(this.gameId).emit("game:status", statusData)
+    if (status === STATUS.FINISHED) this.saveResultsOnce()
   }
 
   sendStatus<T extends Status>(
@@ -155,6 +165,7 @@ class Game {
       this.managerStatus = statusData
     } else {
       this.playerStatus.set(target, statusData)
+      this.playerStatusSeq.set(target, ++this.statusSeq)
     }
 
     this.io.to(target).emit("game:status", statusData)
@@ -297,6 +308,9 @@ class Game {
     if (this.playerStatus.has(oldSocketId) && oldSocketId !== socket.id) {
       this.playerStatus.set(socket.id, this.playerStatus.get(oldSocketId)!)
       this.playerStatus.delete(oldSocketId)
+      const seq = this.playerStatusSeq.get(oldSocketId)
+      this.playerStatusSeq.delete(oldSocketId)
+      if (seq !== undefined) this.playerStatusSeq.set(socket.id, seq)
     }
     if (!this.started) {
       this.io.to(this.manager.id).emit("manager:newPlayer", player)
@@ -306,6 +320,35 @@ class Game {
         .map((p) => ({ id: p.id, username: p.username, avatarUrl: (p as any).avatarUrl || null })))
     }
     return oldSocketId
+  }
+
+  // The screen a player who comes back should see: the newest of their own last
+  // status and the last room-wide one. During the answer phase the timer shows
+  // the time actually left; once answers are closed they wait for the results.
+  private statusForReturningPlayer(socketId: string): any {
+    const own = this.playerStatus.get(socketId)
+    const ownSeq = this.playerStatusSeq.get(socketId) ?? -1
+    const status: any = own && ownSeq > this.lastBroadcastSeq ? own : this.lastBroadcastStatus || own
+    if (!status) return { name: STATUS.WAIT, data: { text: "Waiting for players" } }
+    if (status.name === STATUS.SELECT_ANSWER) {
+      if (!this.acceptingAnswers) {
+        return { name: STATUS.WAIT, data: { text: "Waiting for the results" } }
+      }
+      const elapsed = (Date.now() - this.round.startTime) / 1000
+      const left = Math.max(1, Math.ceil(Number(status.data?.time || 0) - elapsed))
+      return { ...status, data: { ...status.data, time: left } }
+    }
+    return status
+  }
+
+  saveResultsOnce() {
+    if (this.resultsSaved || !this.onFinished || this.questionHistory.length === 0) return
+    this.resultsSaved = true
+    try {
+      this.onFinished(this)
+    } catch (e) {
+      console.error(`Saving results of ${this.inviteCode} failed:`, e)
+    }
   }
 
   connectedCount() {
@@ -322,17 +365,8 @@ class Game {
 
     const oldSocketId = this.takeOverPlayer(player, socket)
 
-    const status = this.playerStatus.get(socket.id) || this.playerStatus.get(oldSocketId) ||
-      this.lastBroadcastStatus || {
-        name: STATUS.WAIT,
-        data: { text: "Waiting for players" },
-      }
-
-    if (this.playerStatus.has(oldSocketId)) {
-      const oldStatus = this.playerStatus.get(oldSocketId)!
-      this.playerStatus.delete(oldSocketId)
-      this.playerStatus.set(socket.id, oldStatus)
-    }
+    void oldSocketId
+    const status = this.statusForReturningPlayer(socket.id)
 
     socket.emit("player:successReconnect", {
       gameId: this.gameId,
@@ -418,6 +452,7 @@ class Game {
     this.acceptingAnswers = false
     this.round.playersAnswers = []
     this.playerStatus.clear()
+    this.playerStatusSeq.clear()
 
     this.io.to(this.gameId).emit("game:updateQuestion", {
       current: this.round.currentQuestion + 1,

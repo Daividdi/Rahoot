@@ -183,7 +183,7 @@ export default function SoloGamePage() {
   const [streak, setStreak] = useState(0)
   const [displayPoints, setDisplayPoints] = useState(0)
   const [answers, setAnswers] = useState<
-    Array<{ questionTitle: string; selectedAnswer: string; isCorrect: boolean }>
+    Array<{ questionTitle: string; selectedAnswer: string; isCorrect: boolean; selected?: number[] }>
   >([])
   const [points, setPoints] = useState(0)
 
@@ -365,6 +365,7 @@ export default function SoloGamePage() {
           questionTitle: question.question,
           selectedAnswer: selectedText,
           isCorrect,
+          selected: answerIndexes(chosen),
         },
       ])
       setPoints((p) => p + gained)

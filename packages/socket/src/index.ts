@@ -262,6 +262,83 @@ function canonicalRegion(value: any): string {
 console.log(`Socket server running on port ${port}`)
 io.listen(Number(port))
 
+// Writes a finished game's results: quiz file stats, history, XP, feedback backfill,
+// and the full results to everyone in the room. Called once per game.
+function saveGameResults(quizId: string, stats: any[], gid: string | null) {
+  try {
+  const fs = require("fs");
+  const path = require("path");
+  const dir = [path.join(process.cwd(), "../../config/quizz"), "/rahoot/config/quizz", "/app/config/quizz", path.join(process.cwd(), "config/quizz")].find((p: string) => fs.existsSync(p)) || path.join(process.cwd(), "../../config/quizz");
+  let targetId = quizId || "";
+
+
+      const jsonPath = path.join(dir, targetId.endsWith('.json') ? targetId : targetId + '.json');
+      let saved = false;
+      let quizTitle = targetId;
+
+      if (fs.existsSync(jsonPath)) {
+        const quizData = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
+        quizData.lastSessionStats = stats;
+        quizData.totalGamesPlayed = (quizData.totalGamesPlayed || 0) + 1;
+        fs.writeFileSync(jsonPath, JSON.stringify(quizData, null, 2));
+        quizTitle = quizData.subject || targetId;
+        saved = true;
+      } else {
+        const files = fs.readdirSync(dir);
+        for (const file of files) {
+          if (file.endsWith('.json')) {
+            const qPath = path.join(dir, file);
+            const qData = JSON.parse(fs.readFileSync(qPath, "utf-8"));
+            if (qData.subject === targetId || qData.id === targetId) {
+              qData.lastSessionStats = stats;
+              qData.totalGamesPlayed = (qData.totalGamesPlayed || 0) + 1;
+              fs.writeFileSync(qPath, JSON.stringify(qData, null, 2));
+              quizTitle = qData.subject || targetId;
+              saved = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (saved) {
+        console.log("Stats saved for quiz: " + targetId);
+        // Cache results so late-connecting players can still request them
+        const payload = { quizId: targetId, quizTitle, players: stats };
+        if (gid) lastSessionResults.set(gid, payload);
+
+        // Broadcast full results to everyone in the game room
+        try {
+          appendSession(targetId, quizTitle, stats);
+          try { const r = recordSession(targetId, quizTitle, "classic", stats); console.log("[xp] session " + r.sessionId + " awarded xp to " + r.awarded.length + " players"); } catch (xe) { console.error("recordSession error:", xe); }
+        } catch (he) { console.error("appendSession error:", he); }
+
+        if (gid) {
+          io.to(gid).emit("game:fullResults" as any, payload);
+          console.log("Full results broadcast to room " + gid);
+        }
+
+        // Backfill 5/5 for players who did not submit feedback
+        try {
+          if (gid) {
+            const gid2 = gid;
+            const quizId2 = targetId.replace(/\.json$/i, "");
+            const insertFb = db().prepare(
+              "INSERT OR IGNORE INTO quiz_feedback (quiz_id, game_id, player_client_id, player_name, rating, auto_filled) VALUES (?, ?, ?, ?, 5, 1)"
+            );
+            for (const player of (stats as any[])) {
+              const cid = player.clientId || player.client_id || "";
+              if (cid) insertFb.run(quizId2, gid2, cid, player.realName || player.username || "");
+            }
+            console.log("[feedback] backfill done for game " + gid2);
+          }
+        } catch (fbe) { console.error("Feedback backfill error:", fbe); }
+      }
+    } catch (err) {
+      console.error("Error saving session stats:", err);
+    }
+}
+
 io.on("connection", (socket) => {
   console.log(`A user connected: socketId: ${socket.id}, clientId: ${socket.handshake.auth.clientId}`)
 
@@ -338,6 +415,11 @@ io.on("connection", (socket) => {
       return
     }
     const game = new Game(io, socket, quizz, mode)
+    game.onFinished = (g) => saveGameResults(
+      String((g.quizz as any).id),
+      [...g.players].sort((a: any, b: any) => (b.points || 0) - (a.points || 0)),
+      g.gameId,
+    )
     registry.addGame(game)
   })
 
@@ -1032,82 +1114,18 @@ io.on("connection", (socket) => {
     }
   });
   
-  // 🚀 CÓDIGO CORRIGIDO PARA SALVAR STATS (DOCKER SAFE)
-    socket.on("manager:saveSessionStats", ({ quizId, stats }: any) => {
-    try {
-      const fs = require("fs");
-      const path = require("path");
-      const dir = findQuizDir();
-      let targetId = quizId || "";
-
-      const jsonPath = path.join(dir, targetId.endsWith('.json') ? targetId : targetId + '.json');
-      let saved = false;
-      let quizTitle = targetId;
-
-      if (fs.existsSync(jsonPath)) {
-        const quizData = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
-        quizData.lastSessionStats = stats;
-        quizData.totalGamesPlayed = (quizData.totalGamesPlayed || 0) + 1;
-        fs.writeFileSync(jsonPath, JSON.stringify(quizData, null, 2));
-        quizTitle = quizData.subject || targetId;
-        saved = true;
-      } else {
-        const files = fs.readdirSync(dir);
-        for (const file of files) {
-          if (file.endsWith('.json')) {
-            const qPath = path.join(dir, file);
-            const qData = JSON.parse(fs.readFileSync(qPath, "utf-8"));
-            if (qData.subject === targetId || qData.id === targetId) {
-              qData.lastSessionStats = stats;
-              qData.totalGamesPlayed = (qData.totalGamesPlayed || 0) + 1;
-              fs.writeFileSync(qPath, JSON.stringify(qData, null, 2));
-              quizTitle = qData.subject || targetId;
-              saved = true;
-              break;
-            }
-          }
-        }
-      }
-
-      if (saved) {
-        console.log("Stats saved for quiz: " + targetId);
-        // Cache results so late-connecting players can still request them
-        const mg = registry.getGameByManagerSocketId(socket.id);
-        const gid = mg?.gameId;
-        const payload = { quizId: targetId, quizTitle, players: stats };
-        if (gid) lastSessionResults.set(gid, payload);
-
-        // Broadcast full results to everyone in the game room
-        try {
-          appendSession(targetId, quizTitle, stats);
-          try { const r = recordSession(targetId, quizTitle, "classic", stats); console.log("[xp] session " + r.sessionId + " awarded xp to " + r.awarded.length + " players"); } catch (xe) { console.error("recordSession error:", xe); }
-        } catch (he) { console.error("appendSession error:", he); }
-
-        if (gid) {
-          io.to(gid).emit("game:fullResults" as any, payload);
-          console.log("Full results broadcast to room " + gid);
-        }
-
-        // Backfill 5/5 for players who did not submit feedback
-        try {
-          const mg2 = registry.getGameByManagerSocketId(socket.id);
-          if (mg2) {
-            const gid2 = mg2.gameId;
-            const quizId2 = targetId.replace(/\.json$/i, "");
-            const insertFb = db().prepare(
-              "INSERT OR IGNORE INTO quiz_feedback (quiz_id, game_id, player_client_id, player_name, rating, auto_filled) VALUES (?, ?, ?, ?, 5, 1)"
-            );
-            for (const player of (stats as any[])) {
-              const cid = player.clientId || player.client_id || "";
-              if (cid) insertFb.run(quizId2, gid2, cid, player.realName || player.username || "");
-            }
-            console.log("[feedback] backfill done for game " + gid2);
-          }
-        } catch (fbe) { console.error("Feedback backfill error:", fbe); }
-      }
-    } catch (err) {
-      console.error("Error saving session stats:", err);
+  // Results are saved by the server when the podium first shows (Game.onFinished).
+  // The host page still sends them; that copy is only used when the server has not
+  // saved this game yet (older host page, or a game without a server record).
+  socket.on("manager:saveSessionStats", ({ quizId, stats }: any) => {
+    const mg = registry.getGameByManagerSocketId(socket.id)
+    if (mg?.resultsSaved) {
+      const cached = lastSessionResults.get(mg.gameId)
+      if (cached) io.to(mg.gameId).emit("game:fullResults" as any, cached)
+      return
     }
+    if (mg) mg.resultsSaved = true
+    saveGameResults(String(quizId || ""), Array.isArray(stats) ? stats : [], mg?.gameId || null)
   });
   // --- END CMS & UPLOAD SYSTEM ---
 
@@ -1488,6 +1506,8 @@ io.on("connection", (socket) => {
         managerGame.manager.connected = false
         if (managerGame.finished) {
           // A finished room has nothing to hold: close it as before v1.61.
+          // A host who left during the review still gets the results saved.
+          managerGame.saveResultsOnce()
           managerGame.abortCooldown()
           io.to(managerGame.gameId).emit("game:reset", "Manager disconnected")
           registry.removeGame(managerGame.gameId)
