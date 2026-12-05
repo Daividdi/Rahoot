@@ -50,6 +50,16 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
     }
   }, [leaderboard, oldLeaderboard, isFinal])
 
+  // Movement since the previous question: positive = went up.
+  const keyOf = (p: any) => p.clientId || p.id || p.username
+  const oldIndex = new Map<string, number>((oldLeaderboard || []).map((p: any, i: number) => [keyOf(p), i]))
+  const moveOf = (p: any, i: number) => {
+    const o = oldIndex.get(keyOf(p))
+    return o === undefined ? 0 : o - i
+  }
+  const climbs = (leaderboard || []).map((p: any, i: number) => ({ p, d: moveOf(p, i) }))
+  const best = climbs.reduce((a: any, b: any) => (b.d > (a?.d || 0) ? b : a), null)
+
   const rankColors = [
     "from-amber-400 to-amber-600 border-amber-300",
     "from-gray-400 to-gray-500 border-gray-300",
@@ -86,6 +96,19 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
             <span className="text-[10px] text-white/50">avg pts</span>
           </div>
         </div>
+      )}
+
+      {!isFinal && phase === "new" && best && best.d > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.8 }}
+          className="mb-4 flex items-center gap-3 rounded-full bg-accent px-5 py-2 text-gray-900 shadow-lg"
+        >
+          <span className="text-xs font-black uppercase tracking-widest">Biggest climb</span>
+          <span className="text-lg font-black">{abbreviateName(best.p.username || "")}</span>
+          <span className="rounded-full bg-gray-900 px-2 py-0.5 text-sm font-black text-accent">▲ {best.d}</span>
+        </motion.div>
       )}
 
       <div className="flex w-full flex-col gap-3 relative">
@@ -161,6 +184,22 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
                     )}
                   </div>
                 </div>
+
+                {/* Movement */}
+                {phase === "new" && !isFinal && (() => {
+                  const d = moveOf(player, rank)
+                  if (d === 0) return <span className="w-10 shrink-0 text-center text-sm font-black text-white/30">–</span>
+                  return (
+                    <motion.span
+                      initial={{ opacity: 0, scale: 0.5 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ delay: 0.6 }}
+                      className={clsx("w-10 shrink-0 text-center text-sm font-black", d > 0 ? "text-emerald-300" : "text-red-300")}
+                    >
+                      {d > 0 ? `▲${d}` : `▼${-d}`}
+                    </motion.span>
+                  )
+                })()}
 
                 {/* Points */}
                 <motion.div

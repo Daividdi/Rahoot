@@ -420,3 +420,7 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
     scroll-behavior: auto !important;
   }
 }
+
+/* Streak flame: a small flicker, still for reduced motion (rule above) */
+@keyframes flameFlicker { 0%,100% { transform: scale(1) rotate(-3deg) } 50% { transform: scale(1.15) rotate(3deg) } }
+.streak-flame { display: inline-block; animation: flameFlicker 0.9s ease-in-out infinite; }

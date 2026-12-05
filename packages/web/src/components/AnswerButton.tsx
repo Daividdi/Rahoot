@@ -4,12 +4,14 @@ import { ButtonHTMLAttributes, ElementType, PropsWithChildren } from "react"
 type Props = PropsWithChildren &
   ButtonHTMLAttributes<HTMLButtonElement> & {
     icon: ElementType
+    hotkey?: number
   }
 
 const AnswerButton = ({
   className,
   icon: Icon,
   children,
+  hotkey,
   ...otherProps
 }: Props) => (
   <button
@@ -22,7 +24,12 @@ const AnswerButton = ({
     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/20">
       <Icon className="h-5 w-5 drop-shadow-md" />
     </div>
-    <span className="drop-shadow-md text-base font-bold leading-tight">{children}</span>
+    <span className="drop-shadow-md flex-1 text-lg font-bold leading-tight">{children}</span>
+    {hotkey !== undefined && (
+      <kbd className="ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-white/50 bg-white/15 text-sm font-black text-white">
+        {hotkey}
+      </kbd>
+    )}
   </button>
 )
 

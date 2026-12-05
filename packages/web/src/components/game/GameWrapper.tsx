@@ -32,8 +32,11 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
     setQuestionStates({ current, total })
   })
 
+  // Streak is kept by the Result screen in sessionStorage; display only.
+  const [streak, setStreak] = useState(0)
   useEffect(() => {
     setIsDisabled(false)
+    try { setStreak(parseInt(sessionStorage.getItem("rahoot_streak") || "0") || 0) } catch {}
   }, [statusName])
 
   const handleNext = () => {
@@ -48,11 +51,13 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
       // rising columns, reaction bar) ever produces a scrollbar
       statusName === STATUS.FINISHED && "h-dvh overflow-hidden",
     )}>
-      <div className="fixed top-0 left-0 -z-10 h-full w-full bg-white opacity-30">
+      {/* Stage: deep navy with soft Angel-blue and yellow glows */}
+      <div className="fixed inset-0 -z-10 bg-[#0b1b33]">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_15%_10%,rgba(0,158,223,0.35),transparent_55%),radial-gradient(ellipse_at_90%_95%,rgba(255,214,10,0.14),transparent_50%)]" />
         <Image
-          className="pointer-events-none h-full w-full object-cover opacity-30"
+          className="pointer-events-none h-full w-full object-cover opacity-[0.04] mix-blend-screen"
           src={background}
-          alt="background"
+          alt=""
         />
       </div>
 
@@ -126,9 +131,17 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
                 </div>
                 <p className="text-sm font-bold text-white/90">{player?.username}</p>
               </div>
+              <div className="flex items-center gap-3">
+              {streak >= 2 && (
+                <div title="Correct answers in a row" className="flex items-center gap-1 rounded-full bg-orange-500/20 px-3 py-1.5 text-sm font-black text-orange-300 ring-1 ring-orange-400/40">
+                  <span className="streak-flame" style={{ fontSize: `${Math.min(14 + streak * 3, 26)}px` }}>🔥</span>
+                  <span className="tabular-nums">{streak}</span>
+                </div>
+              )}
               <div className="flex items-center gap-2 rounded-full bg-accent px-4 py-1.5">
                 <span className="text-sm font-black text-gray-900 tabular-nums">{player?.points ?? 0}</span>
                 <span className="text-xs font-semibold text-gray-700">pts</span>
+              </div>
               </div>
             </div>
           )}

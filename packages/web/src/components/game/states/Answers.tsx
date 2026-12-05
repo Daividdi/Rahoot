@@ -67,16 +67,47 @@ const Answers = ({
     return () => { stopMusic() }
   }, [playMusic, player])
 
+  // Keys 1-4 answer (single choice) or toggle (multiple choice); Enter confirms.
+  useEffect(() => {
+    if (!player) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
+      const n = parseInt(e.key, 10)
+      if (n >= 1 && n <= answers.length) {
+        if (multipleAnswers) handleToggle(n - 1)()
+        else handleAnswer(n - 1)()
+      } else if (e.key === "Enter" && multipleAnswers) {
+        handleConfirm()
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  })
+
   useEvent("game:cooldown", (sec) => { setCooldown(sec) })
   useEvent("game:playerAnswer", (count) => { setTotalAnswer(count); sfxPop() })
 
   const timePercent = Math.round((cooldown / time) * 100)
-  const timeColor = timePercent > 50 ? "bg-green-400" : timePercent > 25 ? "bg-amber-400" : "bg-red-400"
   const hasAnyAnswerImage = answerImages && answerImages.some(Boolean)
 
   return (
     <div className="flex h-full flex-1 flex-col justify-between">
       <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-4 px-4">
+        <div className="relative flex h-28 w-28 items-center justify-center">
+          <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100" fill="none">
+            <circle cx="50" cy="50" r="44" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
+            <circle
+              cx="50" cy="50" r="44"
+              stroke={timePercent > 50 ? "#009edf" : timePercent > 25 ? "#ffd60a" : "#f87171"}
+              strokeWidth="8"
+              strokeDasharray={`${2 * Math.PI * 44}`}
+              strokeDashoffset={`${2 * Math.PI * 44 * (1 - timePercent / 100)}`}
+              strokeLinecap="round"
+              style={{ transition: "stroke-dashoffset 1s linear, stroke 0.5s" }}
+            />
+          </svg>
+          <span className={clsx("relative text-4xl font-black tabular-nums", timePercent <= 25 ? "text-red-300" : "text-white")}>{cooldown}</span>
+        </div>
         <h2 className="text-center text-2xl font-bold text-white drop-shadow-lg md:text-4xl lg:text-5xl [text-wrap:balance]">
           {question}
         </h2>
@@ -95,37 +126,12 @@ const Answers = ({
       <div className="pb-2">
         {/* Stats bar */}
         <div className="mx-auto mb-3 flex w-full max-w-7xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-2 rounded-2xl bg-black/50 backdrop-blur-sm px-5 py-2.5 shadow-md">
-            <div className="relative flex h-8 w-8 items-center justify-center">
-              <svg className="absolute inset-0 -rotate-90" viewBox="0 0 32 32" fill="none">
-                <circle cx="16" cy="16" r="14" stroke="rgba(255,255,255,0.15)" strokeWidth="3" />
-                <circle
-                  cx="16" cy="16" r="14"
-                  stroke={timePercent > 50 ? "#4ade80" : timePercent > 25 ? "#fbbf24" : "#f87171"}
-                  strokeWidth="3"
-                  strokeDasharray={`${2 * Math.PI * 14}`}
-                  strokeDashoffset={`${2 * Math.PI * 14 * (1 - timePercent / 100)}`}
-                  strokeLinecap="round"
-                  style={{ transition: "stroke-dashoffset 1s linear, stroke 0.5s" }}
-                />
-              </svg>
-              <span className="relative text-xs font-black text-white tabular-nums">{cooldown}</span>
-            </div>
-            <span className="text-xs font-semibold text-white/60 uppercase tracking-wide">Time</span>
-          </div>
-
+          <div />
           <div className="flex items-center gap-2 rounded-2xl bg-black/50 backdrop-blur-sm px-5 py-2.5 shadow-md">
             <span className="text-xs font-semibold text-white/60 uppercase tracking-wide">Answers</span>
             <span className="text-lg font-black text-white tabular-nums">{totalAnswer}</span>
             <span className="text-xs text-white/40">/{totalPlayer}</span>
           </div>
-        </div>
-
-        <div className="mx-auto mb-3 h-1.5 w-full max-w-7xl overflow-hidden rounded-full bg-white/10 px-4">
-          <div
-            className={clsx("h-full rounded-full transition-all duration-1000", timeColor)}
-            style={{ width: `${timePercent}%` }}
-          />
         </div>
 
         {/* Answer buttons */}
@@ -143,6 +149,7 @@ const Answers = ({
                   isSelected && "ring-4 ring-white/70 brightness-110",
                 )}
                 icon={ANSWERS_ICONS[key]}
+                hotkey={player ? key + 1 : undefined}
                 onClick={multipleAnswers ? handleToggle(key) : handleAnswer(key)}
               >
                 <span className="flex flex-col items-start gap-1.5 w-full">
@@ -161,6 +168,16 @@ const Answers = ({
             )
           })}
         </div>
+        {player && answered && (
+          <p className="mx-auto mb-2 w-full max-w-7xl rounded-xl bg-white/10 px-4 py-3 text-center text-lg font-bold text-white">
+            Answer locked in. Look at the TV for the result.
+          </p>
+        )}
+        {player && !answered && (
+          <p className="mb-2 text-center text-sm font-semibold text-white/50">
+            Click an answer or press {multipleAnswers ? "1-4, then Enter" : "1-4"}
+          </p>
+        )}
         {multipleAnswers && !answered && (
           <div className="mx-auto mb-2 flex w-full max-w-7xl justify-center px-3">
             <button
