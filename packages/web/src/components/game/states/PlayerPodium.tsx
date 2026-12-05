@@ -403,11 +403,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
     return () => clearTimeout(t)
   }, [apparition])
 
-  // Show feedback form immediately so players see it before leaving
-  useEffect(() => {
-    const t = setTimeout(() => setShowFeedback(true), 1500)
-    return () => clearTimeout(t)
-  }, [])
+  // Rating is an optional click on the final screen (it used to pop up by itself).
 
   const handleFeedbackSubmit = () => {
     const rating = feedbackRating || 5
@@ -512,6 +508,72 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         </div>
       )}
 
+      {apparition >= 5 && (() => {
+        const players = fullResults?.players || []
+        const meIdx = players.findIndex(p => norm(p.username) === norm(username))
+        const me = meIdx >= 0 ? players[meIdx] : null
+        const fromTop = top.findIndex(p => norm(p.username) === norm(username))
+        const place = meIdx >= 0 ? meIdx + 1 : fromTop >= 0 ? fromTop + 1 : null
+        const myPts = me?.points ?? (fromTop >= 0 ? top[fromTop].points : player?.points ?? 0)
+        const answers: any[] = me?.answers || []
+        const right = answers.filter(a => a.isCorrect === true).length
+        const none = (a: any) => a.selectedAnswer === "Não respondeu" || a.selectedAnswer === "Not answered" || a.selectedAnswer === -1
+        return (
+          <motion.section
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
+            className="desk-bg absolute inset-0 z-[120] flex flex-col overflow-y-auto px-[4vw] pt-6 pb-28 text-[#0c2233]"
+          >
+            <header className="flex items-center justify-between">
+              <span className="text-2xl font-black tracking-tight text-[#005f8a]">angel<span className="text-[#009edf]">·</span>Rahoot</span>
+              <span className="rounded-full bg-white px-4 py-1.5 text-sm font-bold shadow-[0_0_0_1px_#dfe7ee]">{subject} · final</span>
+            </header>
+            <div className="mt-6 flex flex-1 items-stretch gap-[2.4vw]">
+              <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-white p-8 text-center shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
+                <p className="text-sm font-extrabold tracking-[.25em] text-[#5d7182]">YOUR PLACE</p>
+                <p className="text-[clamp(5rem,9vw,10rem)] leading-none font-black text-[#005f8a]">{place ? `${place}${place % 10 === 1 && place !== 11 ? "st" : place % 10 === 2 && place !== 12 ? "nd" : place % 10 === 3 && place !== 13 ? "rd" : "th"}` : "–"}</p>
+                <p className="mt-2 text-2xl font-extrabold tabular-nums">
+                  {players.length ? `of ${players.length} · ` : ""}{myPts} points
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                  {answers.length > 0 && <span className="rounded-full bg-[#e6f5fc] px-4 py-1.5 text-base font-bold text-[#005f8a]">{right} of {answers.length} right</span>}
+                  {place && place <= 3 && <span className="rounded-full bg-[#ffd60a] px-4 py-1.5 text-base font-black">On the podium!</span>}
+                </div>
+              </div>
+              <div className="flex flex-[1.25] flex-col rounded-3xl bg-white p-7 shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
+                <p className="mb-3 text-xl font-extrabold">Your answers</p>
+                {answers.length === 0 ? (
+                  <p className="py-10 text-center text-[#5d7182]">{fullResults ? "No answers recorded." : "Loading your answers…"}</p>
+                ) : (
+                  <div className="flex-1 overflow-y-auto">
+                    <table className="w-full text-left text-base">
+                      <tbody>
+                        {answers.map((a, i) => (
+                          <tr key={i} className="border-b border-[#dfe7ee] last:border-0">
+                            <td className="w-8 py-3 pr-2 font-bold text-[#5d7182]">{i + 1}</td>
+                            <td className="py-3 pr-3 font-semibold">{a.questionTitle}</td>
+                            <td className={clsx("py-3 text-right font-extrabold whitespace-nowrap",
+                              a.isCorrect ? "text-[#17a34a]" : none(a) ? "text-[#5d7182]" : "text-[#e21b3c]")}>
+                              {a.isCorrect ? "✓ right" : none(a) ? "— no answer" : (typeof a.selectedAnswer === "string" && a.selectedAnswer.length > 2 ? `✗ ${a.selectedAnswer.slice(0, 28)}` : "✗ wrong")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="mt-5 flex flex-wrap justify-end gap-3">
+                  {!feedbackSubmitted && (
+                    <button onClick={() => setShowFeedback(true)} className="rounded-xl px-5 py-3 font-bold text-[#005f8a] ring-2 ring-[#005f8a]/30 hover:bg-[#e6f5fc]">Rate this quiz</button>
+                  )}
+                  <button onClick={handleResultsClick} className="rounded-xl px-5 py-3 font-bold text-[#005f8a] ring-2 ring-[#005f8a]/30 hover:bg-[#e6f5fc]">Full ranking</button>
+                  <a href="/" className="rounded-xl bg-[#009edf] px-6 py-3 font-black text-white shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]">Back to start</a>
+                </div>
+              </div>
+            </div>
+          </motion.section>
+        )
+      })()}
+
       {/* Podium */}
       <section className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-between pt-10" style={{ paddingBottom: "5.5rem" }}>
         <motion.h2 initial={{ opacity: 0, y: -30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
@@ -572,10 +634,10 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
       </section>
 
       {/* Reaction buttons — bottom center */}
-      <div className="fixed bottom-0 left-0 right-0 z-[150] flex justify-center pb-4 pt-2 bg-gradient-to-t from-black/40 to-transparent pointer-events-none">
+      <div className={clsx("fixed bottom-0 left-0 right-0 z-[150] flex justify-center pb-4 pt-2 pointer-events-none", apparition < 5 && "bg-gradient-to-t from-black/40 to-transparent")}>
         <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.8, type: "spring", stiffness: 260, damping: 22 }}
-          className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-black/55 px-2.5 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.25)] backdrop-blur-md max-w-[19rem] sm:max-w-none">
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-[#0c2233]/90 px-2.5 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.25)] backdrop-blur-md max-w-[19rem] sm:max-w-none">
           {REACTIONS.map((r, i) => (
             <motion.button key={r.id}
               initial={{ opacity: 0, y: 14, scale: 0.25 }}
@@ -600,7 +662,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
 
       {/* Ver Resultados button */}
       <AnimatePresence>
-        {showResultsBtn && (
+        {showResultsBtn && apparition < 5 && (
           <motion.button
             initial={{ opacity: 0, x: 60, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 60 }}
             transition={{ type: "spring", stiffness: 280, damping: 22 }}

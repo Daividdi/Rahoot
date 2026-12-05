@@ -313,6 +313,19 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   }
 
   const [activeView, setActiveView] = useState<NavView>("overview")
+  const [globalSearch, setGlobalSearch] = useState("")
+  const [librarySearch, setLibrarySearch] = useState("")
+  const [playOpen, setPlayOpen] = useState(false)
+  const [playSearch, setPlaySearch] = useState("")
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return
+      e.preventDefault(); searchRef.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
   const [rFilter, setRFilter] = useState<RFilter>(initialRegion as RFilter)
   // Question bank: loaded when the tab is opened and when its period changes.
   useEffect(() => {
@@ -937,75 +950,146 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     { id: "team",    label: "All Players", icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
   ]
 
+  // Five areas instead of twelve menu items; every old view is still one click away.
+  const navLabel = (id: NavView) => [...analyticsNav, ...manageNav].find(v => v.id === id)?.label || id
+  const ico = (d: React.ReactNode) => <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+  const AREAS: { id: string; label: string; icon: React.ReactNode; views: { id: NavView; label: string }[] }[] = [
+    { id: "overview", label: "Overview", icon: ico(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></>),
+      views: [{ id: "overview", label: "Summary" }, { id: "activity", label: "Activity" }, { id: "participation", label: "Participation" }] },
+    { id: "people", label: "People", icon: ico(<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>),
+      views: [{ id: "players", label: navLabel("players") }, { id: "leaderboard", label: "Leaderboard" }, { id: "combined", label: "All players" }, { id: "team", label: "Directory" }] },
+    { id: "results", label: "Results", icon: ico(<><path d="M18 20V10M12 20V4M6 20v-6"/></>),
+      views: [{ id: "team_games", label: "Live games" }, { id: "solo", label: "Solo games" }] },
+    { id: "quizzes", label: "Quizzes", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
+      views: [{ id: "quizzes", label: "Library" }, { id: "question_bank", label: "Question bank" }] },
+  ]
+  const currentArea = AREAS.find(a => a.views.some(v => v.id === activeView)) || AREAS[0]
+  const gq = globalSearch.trim().toLowerCase()
+  const searchHits = {
+    sections: gq ? AREAS.flatMap(a => a.views.map(v => ({ id: v.id, label: `${a.label} › ${v.label}` }))).filter(v => v.label.toLowerCase().includes(gq)).slice(0, 4) : [],
+    quizzes: gq ? (localList || []).filter((x: any) => (x.subject || "").toLowerCase().includes(gq) || (x.createdBy || "").toLowerCase().includes(gq)
+      || (x.questions || []).some((qq: any) => String(qq.question || "").toLowerCase().includes(gq))).slice(0, 8) : [],
+  }
+  const playList = (localList || []).filter((x: any) => !playSearch.trim() || (x.subject || "").toLowerCase().includes(playSearch.trim().toLowerCase())).slice(0, 60)
+
   return (
     <div className="flex" style={{ height: "100vh", overflow: "hidden", background: "#f8fafc", width: "100%" }}>
 
-      {/* ═══ LEFT SIDEBAR — logo + labels ═══════════════════════════════════ */}
-      <aside className="w-52 shrink-0 bg-white border-r border-gray-100 flex flex-col"
-        style={{ height: "100vh", overflowY: "auto" }}>
-
-        {/* Logo */}
-        <div className="px-4 py-4 border-b border-gray-100 shrink-0 flex flex-col items-center gap-1.5">
+      {/* ═══ LEFT SIDEBAR — five areas ═════════════════════════════════════ */}
+      <aside className="flex w-60 shrink-0 flex-col border-r border-[#dfe7ee] bg-white" style={{ height: "100vh" }}>
+        <div className="flex flex-col gap-1 px-5 pt-6 pb-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/angeltreat-logo.png" alt="Angel TREAT" style={{ height: 22, width: "auto", maxWidth: "100%" }} />
-          <Image src={logo} alt="Rahoot!" style={{ height: 30, width: "auto" }} className="drop-shadow-[0_2px_4px_rgba(0,0,0,0.15)]" />
+          <img src="/angeltreat-logo.png" alt="Angel TREAT" style={{ height: 18, width: "auto", alignSelf: "flex-start" }} />
+          <span className="text-[1.6rem] font-black tracking-tight text-[#005f8a]">angel<span className="text-[#009edf]">·</span>Rahoot</span>
         </div>
-
-        {/* Nav */}
-        <nav className="flex-1 overflow-y-auto py-3 px-2.5">
-          <div className="mb-1 mt-0.5 px-2 pb-1">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-gray-400">Analytics</span>
-          </div>
-          {analyticsNav.map(item => (
-            <button key={item.id} onClick={() => setActiveView(item.id)}
-              className={clsx(
-                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-all mb-0.5",
-                activeView === item.id
-                  ? "bg-primary/10 text-primary font-semibold"
-                  : "font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800"
-              )}>
-              {item.icon}
-              <span className="truncate">{item.label}</span>
-            </button>
-          ))}
-
-          <div className="mb-1 mt-4 px-2 pb-1">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-gray-400">Manage</span>
-          </div>
-          {manageNav.map(item => (
-            <button key={item.id} onClick={() => setActiveView(item.id)}
-              className={clsx(
-                "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-all mb-0.5",
-                activeView === item.id
-                  ? "bg-primary/10 text-primary font-semibold"
-                  : "font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800"
-              )}>
-              {item.icon}
-              <span className="truncate">{item.label}</span>
-            </button>
-          ))}
+        <nav className="flex flex-1 flex-col gap-1 px-3">
+          {AREAS.map(area => {
+            const on = area.views.some(v => v.id === activeView)
+            return (
+              <button key={area.id} onClick={() => setActiveView(area.views[0].id)}
+                className={clsx("flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] transition-colors",
+                  on ? "bg-[#e6f5fc] font-extrabold text-[#005f8a]" : "font-semibold text-[#5d7182] hover:bg-[#f5f8fb] hover:text-[#0c2233]")}>
+                {area.icon}
+                <span>{area.label}</span>
+              </button>
+            )
+          })}
         </nav>
-
-        {/* Exit to player screen */}
-        <div className="shrink-0 border-t border-gray-100 px-2.5 py-3">
-          <Link
-            href="/"
-            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-              <polyline points="16 17 21 12 16 7"/>
-              <line x1="21" y1="12" x2="9" y2="12"/>
-            </svg>
-            <span className="truncate">Exit to player</span>
+        <div className="border-t border-[#dfe7ee] px-3 py-3">
+          <Link href="/" className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#5d7182] hover:bg-red-50 hover:text-red-500">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            Exit to player
           </Link>
-          <p className="mt-1.5 text-center text-[10px] font-medium text-gray-300 select-none">Rahoot {APP_VERSION}</p>
+          <p className="mt-1 text-center text-[10px] font-medium text-gray-300 select-none">Rahoot {APP_VERSION}</p>
         </div>
-
       </aside>
 
       {/* ═══ MAIN CONTENT ═══════════════════════════════════════════════════ */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/* ── Top bar: area tabs, one search, Play now ─────────────────────── */}
+        <div className="shrink-0 border-b border-[#dfe7ee] bg-white px-6 pt-4 pb-3">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-black text-[#0c2233]">{currentArea.label}</h1>
+            <div className="ml-2 flex gap-1.5">
+              {currentArea.views.length > 1 && currentArea.views.map(v => (
+                <button key={v.id} onClick={() => setActiveView(v.id)}
+                  className={clsx("rounded-full px-3.5 py-1.5 text-sm font-bold transition-colors",
+                    activeView === v.id ? "bg-[#0c2233] text-white" : "bg-[#f1f5f9] text-[#5d7182] hover:bg-[#e6f5fc] hover:text-[#005f8a]")}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative ml-auto w-[min(34vw,460px)]">
+              <input
+                ref={searchRef}
+                value={globalSearch}
+                onChange={e => setGlobalSearch(e.target.value)}
+                onKeyDown={e => { if (e.key === "Escape") { setGlobalSearch(""); (e.target as HTMLInputElement).blur() } }}
+                placeholder="Search quizzes or sections…"
+                className="w-full rounded-xl border-2 border-[#dfe7ee] bg-[#f8fbfd] py-2.5 pr-10 pl-4 text-sm font-semibold text-[#0c2233] outline-none placeholder:text-[#93a4b3] focus:border-[#009edf] focus:bg-white"
+              />
+              <kbd className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-[#cfdbe5] px-1.5 text-xs font-black text-[#93a4b3]">/</kbd>
+              {globalSearch.trim() && (
+                <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-[60vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-[0_24px_60px_-20px_rgba(12,34,51,.45),0_0_0_1px_#dfe7ee]">
+                  {searchHits.sections.map(v => (
+                    <button key={v.id} onClick={() => { setActiveView(v.id); setGlobalSearch("") }}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold hover:bg-[#f5f8fb]">
+                      <span>{v.label}</span><span className="text-xs font-semibold text-[#93a4b3]">section</span>
+                    </button>
+                  ))}
+                  {searchHits.quizzes.map((q: any) => (
+                    <div key={q.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-[#f5f8fb]">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#0c2233]">{q.subject}</p>
+                        <p className="text-xs text-[#5d7182]">{(q.questions?.length ?? 0)} questions{q.createdBy ? ` · ${q.createdBy}` : ""}</p>
+                      </div>
+                      <button onClick={() => { setLibrarySearch(q.subject || ""); setActiveView("quizzes"); setGlobalSearch("") }}
+                        className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#005f8a] ring-1 ring-[#cfe3ef] hover:bg-[#e6f5fc]">Open</button>
+                      <button onClick={() => onSelect?.(q.id)}
+                        className="rounded-lg bg-[#009edf] px-3 py-1.5 text-xs font-black text-white">▶ Play</button>
+                    </div>
+                  ))}
+                  {searchHits.sections.length + searchHits.quizzes.length === 0 && (
+                    <p className="px-3 py-4 text-sm text-[#5d7182]">Nothing found for “{globalSearch}”.</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <button onClick={() => setPlayOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#009edf] px-5 py-2.5 text-sm font-black text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)] hover:brightness-105">
+              ▶ Play now
+            </button>
+          </div>
+        </div>
+
+        {/* ── Play now: pick a quiz, open the TV lobby ─────────────────────── */}
+        {playOpen && (
+          <div className="fixed inset-0 z-[300] flex items-start justify-center bg-[#0c2233]/50 pt-[10vh] backdrop-blur-sm" onClick={() => setPlayOpen(false)}>
+            <div className="w-[min(720px,92vw)] rounded-3xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-xl font-black text-[#0c2233]">Play a quiz now</h2>
+                <button onClick={() => setPlayOpen(false)} className="rounded-full px-3 py-1 text-sm font-bold text-[#5d7182] hover:bg-[#f5f8fb]">Close</button>
+              </div>
+              <input autoFocus value={playSearch} onChange={e => setPlaySearch(e.target.value)} placeholder="Type to filter…"
+                className="mb-3 w-full rounded-xl border-2 border-[#dfe7ee] px-4 py-3 text-base font-semibold outline-none focus:border-[#009edf]" />
+              <div className="max-h-[52vh] overflow-y-auto">
+                {playList.map((q: any) => (
+                  <button key={q.id} onClick={() => { setPlayOpen(false); onSelect?.(q.id) }}
+                    className="flex w-full items-center gap-4 rounded-2xl px-3 py-3 text-left hover:bg-[#f5f8fb]">
+                    <span className="h-11 w-11 shrink-0 rounded-xl" style={{ background: "linear-gradient(135deg,#0a78b0,#002438)" }} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-extrabold text-[#0c2233]">{q.subject}</span>
+                      <span className="text-sm text-[#5d7182]">{q.questions?.length ?? 0} questions{q.createdBy ? ` · ${q.createdBy}` : ""}</span>
+                    </span>
+                    <span className="rounded-xl bg-[#009edf] px-4 py-2 text-sm font-black text-white">▶ Play</span>
+                  </button>
+                ))}
+                {playList.length === 0 && <p className="px-3 py-6 text-center text-[#5d7182]">No quiz matches.</p>}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Inline filter bar ────────────────────────────────────────────── */}
         {activeView !== "team" && (
           <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-gray-100 bg-white flex-wrap">
@@ -1084,7 +1168,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         )}
         {activeView === "quizzes" ? (
           <div className="flex-1 overflow-hidden">
-            <SelectQuizz quizzList={localList} onSelect={onSelect || (() => {})} onListChange={handleListChange} regionFilter={rFilter} />
+            <SelectQuizz key={librarySearch} initialSearch={librarySearch} quizzList={localList} onSelect={onSelect || (() => {})} onListChange={handleListChange} regionFilter={rFilter} />
           </div>
         ) : activeView === "team" ? (
           <div className="flex-1 overflow-auto p-5">

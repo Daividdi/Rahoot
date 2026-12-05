@@ -1,15 +1,8 @@
 "use client"
 
 import { ManagerStatusDataMap } from "@rahoot/common/types/game/status"
-import AnswerButton from "@rahoot/web/components/AnswerButton"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_ICONS,
-  SFX_ANSWERS_MUSIC,
-  SFX_RESULTS_SOUND,
-} from "@rahoot/web/utils/constants"
-import { calculatePercentages } from "@rahoot/web/utils/score"
-import clsx from "clsx"
+import { ANSWER_HEX, AnswerTile, Pill, Shape } from "@rahoot/web/components/game/ui"
+import { SFX_ANSWERS_MUSIC, SFX_RESULTS_SOUND } from "@rahoot/web/utils/constants"
 import { useEffect, useState } from "react"
 import useSound from "use-sound"
 
@@ -17,96 +10,98 @@ type Props = {
   data: ManagerStatusDataMap["SHOW_RESPONSES"]
 }
 
+// T4: bars rise together, the right answer gets an outline, the rest fade.
 const Responses = ({
   data: { question, answers, answerImages, responses, correct, image },
 }: Props) => {
-  const [percentages, setPercentages] = useState<Record<string, string>>({})
   const [isMusicPlaying, setIsMusicPlaying] = useState(false)
-
-  const [sfxResults] = useSound(SFX_RESULTS_SOUND, {
-    volume: 0.2,
-  })
-
+  const [sfxResults] = useSound(SFX_RESULTS_SOUND, { volume: 0.2 })
   const [playMusic, { stop: stopMusic }] = useSound(SFX_ANSWERS_MUSIC, {
     volume: 0.2,
-    onplay: () => {
-      setIsMusicPlaying(true)
-    },
-    onend: () => {
-      setIsMusicPlaying(false)
-    },
+    onplay: () => setIsMusicPlaying(true),
+    onend: () => setIsMusicPlaying(false),
   })
 
   useEffect(() => {
     stopMusic()
     sfxResults()
-
-    setPercentages(calculatePercentages(responses))
   }, [responses, playMusic, stopMusic, sfxResults])
 
   useEffect(() => {
-    if (!isMusicPlaying) {
-      playMusic()
-    }
+    if (!isMusicPlaying) playMusic()
   }, [isMusicPlaying, playMusic])
 
   useEffect(() => {
     stopMusic()
   }, [playMusic, stopMusic])
 
+  const isCorrect = (k: number) => (Array.isArray(correct) ? correct.includes(k) : correct === k)
+  const counts = answers.map((_, k) => Number(responses?.[k] || 0))
+  const total = counts.reduce((a, b) => a + b, 0)
+  const max = Math.max(1, ...counts)
+  const right = counts.reduce((a, c, k) => a + (isCorrect(k) ? c : 0), 0)
+  const pctRight = total > 0 ? Math.round((right / total) * 100) : 0
+
   return (
-    <div className="flex h-full flex-1 flex-col justify-between">
-      <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-5">
-        <h2 className="text-center text-2xl font-bold text-white drop-shadow-lg md:text-4xl lg:text-5xl">
+    <div className="flex w-full flex-1 flex-col px-[3vw] pb-[2.4vw]">
+      <div className="mt-1 flex items-start justify-between gap-6">
+        <h2 className="flex-1 text-center text-[clamp(1.6rem,2.2vw,3rem)] leading-tight font-extrabold [text-wrap:balance]">
           {question}
         </h2>
-
-        {Boolean(image) && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt={question} className="max-h-40 w-auto rounded-xl shadow-xl px-4 object-contain" style={{ outline: "1px solid rgba(255,255,255,0.12)" }} />
-        )}
-
-        <div
-          className={`mt-8 grid h-40 w-full max-w-3xl gap-4 px-2`}
-          style={{ gridTemplateColumns: `repeat(${answers.length}, 1fr)` }}
-        >
-          {answers.map((_, key) => (
-            <div
-              key={key}
-              className={clsx(
-                "flex flex-col justify-end self-end overflow-hidden rounded-md",
-                ANSWERS_COLORS[key],
-              )}
-              style={{ height: percentages[key] }}
-            >
-              <span className="w-full bg-black/10 text-center text-lg font-bold text-white drop-shadow-md">
-                {responses[key] || 0}
-              </span>
-            </div>
-          ))}
-        </div>
+      </div>
+      <div className="mt-3 flex justify-center gap-2">
+        <Pill className="!bg-[#ffd60a] !text-[#0c2233] text-lg">{pctRight}% got it right</Pill>
+        <Pill className="text-lg">{total} {total === 1 ? "answer" : "answers"}</Pill>
       </div>
 
-      <div>
-        <div className="mx-auto mb-4 grid w-full max-w-7xl grid-cols-2 gap-1 rounded-full px-2 text-lg font-bold text-white md:text-xl">
-          {answers.map((answer, key) => (
-            <AnswerButton
-              key={key}
-              className={clsx(ANSWERS_COLORS[key], {
-                "opacity-65": responses && (Array.isArray(correct) ? !correct.includes(key) : correct !== key),
-              })}
-              icon={ANSWERS_ICONS[key]}
-            >
-              <span className="flex flex-col items-start gap-1 w-full">
-                {answerImages?.[key] && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={answerImages[key]!} alt="" className="w-full rounded-lg object-contain border border-white/20" style={{ maxHeight: "100px" }} />
-                )}
-                {answer && <span>{answer}</span>}
+      <div className="flex flex-1 items-end justify-center gap-[3vw] py-[2vw]">
+        {Boolean(image) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={image} alt="" className="mr-[2vw] max-h-[34vh] self-center rounded-2xl object-contain shadow-2xl" />
+        )}
+        {answers.map((_, k) => {
+          const h = Math.max(4, Math.round((counts[k] / max) * 100))
+          const ok = isCorrect(k)
+          return (
+            <div key={k} className="flex h-[38vh] w-[9vw] flex-col items-center justify-end gap-3">
+              <span className="flex items-center gap-2 text-[clamp(1.6rem,2vw,2.6rem)] font-black tabular-nums">
+                {counts[k]}
+                {ok && <span className="text-[#7dffb0]">✓</span>}
               </span>
-            </AnswerButton>
-          ))}
-        </div>
+              <div
+                className="anim-bar flex w-full items-start justify-center rounded-t-2xl pt-3"
+                style={{
+                  height: `${h}%`,
+                  background: ANSWER_HEX[k],
+                  opacity: ok ? 1 : 0.38,
+                  boxShadow: ok ? "0 0 0 5px #fff" : undefined,
+                  animationDelay: `${k * 0.08}s`,
+                }}
+              >
+                {h > 18 && <Shape index={k} className="h-8 w-8" />}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        {answers.map((answer, key) => (
+          <AnswerTile
+            key={key}
+            index={key}
+            state={isCorrect(key) ? "correct" : "dim"}
+            check={isCorrect(key) ? <span className="rounded-full bg-white px-3 py-1 text-base font-black text-[#0c2233]">✓ correct</span> : undefined}
+          >
+            <span className="flex w-full flex-col items-start gap-1">
+              {answerImages?.[key] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={answerImages[key]!} alt="" className="max-h-[90px] rounded-lg border border-white/20 object-contain" />
+              )}
+              {answer && <span>{answer}</span>}
+            </span>
+          </AnswerTile>
+        ))}
       </div>
     </div>
   )

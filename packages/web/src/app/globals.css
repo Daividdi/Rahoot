@@ -424,3 +424,31 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
 /* Streak flame: a small flicker, still for reduced motion (rule above) */
 @keyframes flameFlicker { 0%,100% { transform: scale(1) rotate(-3deg) } 50% { transform: scale(1.15) rotate(3deg) } }
 .streak-flame { display: inline-block; animation: flameFlicker 0.9s ease-in-out infinite; }
+
+/* ── 2.0 look ─────────────────────────────────────────────────────────── */
+.stage-bg {
+  background: radial-gradient(120% 90% at 15% 0%, #0a78b0 0%, #004b70 45%, #002438 100%);
+}
+.stage-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M0 40L40 0' stroke='%23ffffff' stroke-opacity='.035'/%3E%3C/svg%3E");
+}
+.desk-bg {
+  background: #f5f8fb;
+}
+.bg-white\/12 { background-color: rgb(255 255 255 / 0.12); }
+@keyframes rise-in {
+  from { transform: translateY(14px) scale(.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.anim-rise { animation: rise-in .45s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.anim-bar { transform-origin: bottom; animation: bar-grow .9s cubic-bezier(.2,.8,.3,1) both; }
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(255, 214, 10, .55); }
+  100% { box-shadow: 0 0 0 22px rgba(255, 214, 10, 0); }
+}
+.anim-pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }

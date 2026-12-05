@@ -1,11 +1,8 @@
 "use client"
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
-import { ANSWERS_COLORS, ANSWERS_ICONS } from "@rahoot/web/utils/constants"
+import { AnswerTile, Pill, StageCard, useSurface } from "@rahoot/web/components/game/ui"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useManagerStore } from "@rahoot/web/stores/manager"
-import CricleCheck from "@rahoot/web/components/icons/CricleCheck"
-import clsx from "clsx"
-import { calculatePercentages } from "@rahoot/web/utils/score"
 
 type Props = {
   data: CommonStatusDataMap["REVIEW_QUESTIONS"]
@@ -18,7 +15,7 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
 
   const { currentIndex, total, question, answers, answerImages, correct, image, responses } = data
   const correctSet = new Set(Array.isArray(correct) ? correct : [correct])
-  const percentages = calculatePercentages(responses)
+  const tv = useSurface() === "tv"
 
   const totalResponses = Object.values(responses).reduce((s, v) => s + v, 0)
 
@@ -26,87 +23,65 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
   const handleNext = () => { if (gameId) (socket as any)?.emit("manager:nextReviewQuestion", { gameId }) }
   const handlePodium = () => { if (gameId) (socket as any)?.emit("manager:endReview", { gameId }) }
 
-  return (
-    <div className="flex flex-1 flex-col items-center justify-between px-4 pb-6 pt-2 gap-4 w-full max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex w-full items-center justify-between">
-        <h1 className="text-xl font-bold text-white/80 uppercase tracking-widest">Review</h1>
-        <span className="rounded-full bg-white/10 px-4 py-1.5 text-sm font-bold text-white">
-          {currentIndex + 1} / {total}
-        </span>
+  const body = (
+    <div className="mx-auto flex w-full max-w-[1500px] flex-1 flex-col gap-6 px-[3vw] pt-2 pb-8">
+      <div className="flex items-center justify-between">
+        <p className="text-lg font-extrabold tracking-[.25em] text-white/70">QUESTION REVIEW</p>
+        <Pill className="text-base tabular-nums">{currentIndex + 1} / {total}</Pill>
       </div>
 
-      {/* Question */}
-      <div className="flex flex-col items-center gap-3 w-full">
-        <h2 className="text-center text-2xl font-bold text-white drop-shadow-lg md:text-3xl">
-          {question}
-        </h2>
+      <div className="flex flex-1 items-center justify-center gap-8">
+        <h2 className="max-w-[70vw] text-center text-[clamp(1.8rem,2.8vw,3.6rem)] leading-tight font-extrabold [text-wrap:balance]">{question}</h2>
         {image && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" className="max-h-40 rounded-xl object-contain shadow-xl" />
+          <img src={image} alt="" className="max-h-[30vh] rounded-2xl object-contain shadow-xl" />
         )}
       </div>
 
-      {/* Answers */}
-      <div className="grid w-full max-w-3xl gap-3" style={{ gridTemplateColumns: `repeat(${Math.min(answers.length, 2)}, 1fr)` }}>
+      <div className="grid grid-cols-2 gap-4">
         {answers.map((answer, key) => {
-          const Icon = ANSWERS_ICONS[key]
           const isCorrect = correctSet.has(key)
           const count = responses[key] || 0
           const pct = totalResponses > 0 ? Math.round((count / totalResponses) * 100) : 0
           return (
-            <div key={key} className={clsx("relative flex flex-col gap-1.5 rounded-xl p-3 transition-all", ANSWERS_COLORS[key], isCorrect ? "ring-4 ring-green-400 shadow-lg shadow-green-400/30" : "opacity-50")}>
-              <div className="flex items-center gap-2">
-                {Icon && <Icon className="h-5 w-5 shrink-0 text-white" />}
-                <span className="flex-1 text-sm font-bold text-white leading-tight">
-                  {answerImages?.[key] && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={answerImages[key]!} alt="" className="mb-1 max-h-16 rounded-lg object-contain" />
-                  )}
-                  {answer}
-                </span>
-                {isCorrect && <CricleCheck className="h-5 w-5 shrink-0" />}
-              </div>
-              {/* Response bar */}
-              <div className="flex items-center gap-2">
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/20">
-                  <div className="h-full rounded-full bg-white/70 transition-all duration-700" style={{ width: `${pct}%` }} />
-                </div>
-                <span className="min-w-[3rem] text-right text-xs font-bold text-white/80">{count} ({pct}%)</span>
-              </div>
-            </div>
+            <AnswerTile
+              key={key}
+              index={key}
+              state={isCorrect ? "correct" : "dim"}
+              check={<span className="rounded-full bg-black/25 px-3 py-1 text-base font-black tabular-nums">{isCorrect ? "✓ " : ""}{count} · {pct}%</span>}
+            >
+              <span className="flex flex-col items-start gap-1">
+                {answerImages?.[key] && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={answerImages[key]!} alt="" className="max-h-16 rounded-lg object-contain" />
+                )}
+                {answer}
+              </span>
+            </AnswerTile>
           )
         })}
       </div>
 
-      {/* Footer */}
       {isManager ? (
-        <div className="flex w-full items-center justify-between gap-3 pt-2">
-          <button
-            disabled={currentIndex === 0}
-            onClick={handlePrev}
-            className="rounded-xl bg-white/10 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-30 transition-all"
-          >
-            ← Previous
-          </button>
-          <button
-            onClick={handlePodium}
-            className="rounded-xl bg-blue-600 px-8 py-2.5 text-sm font-bold text-white hover:bg-blue-500 shadow-lg shadow-blue-600/30 transition-all"
-          >
-            🏆 Go to Podium
-          </button>
-          <button
-            disabled={currentIndex === total - 1}
-            onClick={handleNext}
-            className="rounded-xl bg-white/10 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-30 transition-all"
-          >
-            Next →
-          </button>
+        <div className="flex items-center justify-between gap-3">
+          <button disabled={currentIndex === 0} onClick={handlePrev}
+            className="rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">← Previous</button>
+          <button onClick={handlePodium}
+            className="rounded-2xl bg-[#ffd60a] px-10 py-3 text-lg font-black text-[#0c2233] shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]">🏆 Show the podium</button>
+          <button disabled={currentIndex === total - 1} onClick={handleNext}
+            className="rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">Next →</button>
         </div>
       ) : (
-        <p className="text-sm text-white/40 italic">Waiting for the trainer...</p>
+        <p className="text-center text-base font-semibold text-white/60">The host is going through the answers…</p>
       )}
     </div>
+  )
+
+  if (tv) return body
+  return (
+    <section className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-6 pb-8">
+      <StageCard className="flex flex-1 flex-col pt-6">{body}</StageCard>
+    </section>
   )
 }
 

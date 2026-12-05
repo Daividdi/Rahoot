@@ -1,222 +1,201 @@
 "use client"
 import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
-import React, { useEffect, useState } from "react"
-import { motion, AnimatePresence } from "motion/react"
+import { Avatar, StageCard, useSurface } from "@rahoot/web/components/game/ui"
+import { useManagerStore } from "@rahoot/web/stores/manager"
+import { useQuestionStore } from "@rahoot/web/stores/question"
 import clsx from "clsx"
+import { AnimatePresence, motion } from "motion/react"
+import { useEffect, useMemo, useState } from "react"
 
-const Avatar = ({ player, size = 48 }: { player: any; size?: number }) => {
-  const p = player as any
-  if (p.avatarUrl) {
-    return (
-      <div className="relative" style={{ width: size, height: size }}>
-        <img src={p.avatarUrl} alt="" className="rounded-xl object-contain" style={{ width: size, height: size }}
-          onError={(e) => { e.currentTarget.style.display="none"; const fb = e.currentTarget.parentElement?.querySelector(".av-fb") as HTMLElement; if(fb) fb.style.display="flex" }} />
-        <div className="av-fb items-center justify-center rounded-xl bg-white/20 font-bold text-white" style={{ display:"none", width: size, height: size, fontSize: size * 0.4 }}>
-          {(player.username || "?").charAt(0).toUpperCase()}
-        </div>
-      </div>
-    )
-  }
+const keyOf = (p: any) => p?.clientId || p?.id || p?.username
+
+// Right answers in a row, per player, worked out on the host from the score
+// going up between two leaderboards (display only: points are not touched).
+// Each leaderboard payload is counted once (the question number is not used:
+// it moves on while the old board is still on screen).
+const streakBook: { gameId: string | null; seen: any; streak: Map<string, number> } = {
+  gameId: null, seen: null, streak: new Map(),
+}
+const updateStreaks = (gameId: string | null, oldList: any[], list: any[]) => {
+  if (streakBook.gameId !== gameId) { streakBook.gameId = gameId; streakBook.seen = null; streakBook.streak = new Map() }
+  if (!list || streakBook.seen === list) return streakBook.streak
+  streakBook.seen = list
+  const before = new Map<string, number>((oldList || []).map((p: any) => [keyOf(p), p.points || 0]))
+  ;(list || []).forEach((p: any) => {
+    const k = keyOf(p)
+    const was = before.get(k)
+    const scored = was === undefined ? (p.points || 0) > 0 : (p.points || 0) > was
+    streakBook.streak.set(k, scored ? (streakBook.streak.get(k) || 0) + 1 : 0)
+  })
+  ;(oldList || []).forEach((p: any) => {
+    if (!(list || []).some((q: any) => keyOf(q) === keyOf(p))) streakBook.streak.set(keyOf(p), 0)
+  })
+  return streakBook.streak
+}
+
+const MoveChip = ({ d, onSun }: { d: number; onSun?: boolean }) => {
+  if (d === 0) return <span className={clsx("w-14 shrink-0 text-center text-lg font-black", onSun ? "text-[#0c2233]/30" : "text-white/30")}>–</span>
   return (
-    <div className="flex items-center justify-center rounded-xl bg-white/20 font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.4 }}>
-      {(player.username || "?").charAt(0).toUpperCase()}
-    </div>
+    <motion.span
+      initial={{ opacity: 0, scale: 0.4 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ delay: 0.7, type: "spring", stiffness: 400, damping: 18 }}
+      className={clsx(
+        "inline-flex w-14 shrink-0 items-center justify-center gap-0.5 rounded-full py-1 text-base font-black text-white shadow",
+        d > 0 ? "bg-[#12a150]" : "bg-[#d5233f]",
+      )}
+    >
+      {d > 0 ? "▲" : "▼"}{Math.abs(d)}
+    </motion.span>
   )
 }
 
 const Leaderboard = ({ data, isFinal = false }: any) => {
   const { oldLeaderboard, leaderboard } = data || {}
+  const tv = useSurface() === "tv"
+  const { gameId } = useManagerStore()
+  const { questionStates } = useQuestionStore()
   const [phase, setPhase] = useState<"old" | "new">("old")
   const [displayList, setDisplayList] = useState<any[]>([])
 
   useEffect(() => {
     if (!leaderboard) return
-
-    if (oldLeaderboard && !isFinal) {
-      // Phase 1: Show old positions
+    if (oldLeaderboard && oldLeaderboard.length && !isFinal) {
       setDisplayList(oldLeaderboard)
       setPhase("old")
-
-      // Phase 2: Animate to new positions after delay
-      const timer = setTimeout(() => {
-        setDisplayList(leaderboard)
-        setPhase("new")
-      }, 1500)
-
+      const timer = setTimeout(() => { setDisplayList(leaderboard); setPhase("new") }, 1400)
       return () => clearTimeout(timer)
-    } else {
-      setDisplayList(leaderboard)
-      setPhase("new")
     }
+    setDisplayList(leaderboard)
+    setPhase("new")
   }, [leaderboard, oldLeaderboard, isFinal])
 
-  // Movement since the previous question: positive = went up.
-  const keyOf = (p: any) => p.clientId || p.id || p.username
+  const streaks = useMemo(
+    () => (tv ? updateStreaks(gameId, oldLeaderboard, leaderboard) : new Map<string, number>()),
+    [tv, gameId, oldLeaderboard, leaderboard],
+  )
+  // After the first question the "old" order is just the join order: no arrows yet.
+  const firstBoard = !(oldLeaderboard || []).some((p: any) => (p.points || 0) > 0)
+
   const oldIndex = new Map<string, number>((oldLeaderboard || []).map((p: any, i: number) => [keyOf(p), i]))
+  const oldPoints = new Map<string, number>((oldLeaderboard || []).map((p: any) => [keyOf(p), p.points || 0]))
   const moveOf = (p: any, i: number) => {
+    if (firstBoard) return 0
     const o = oldIndex.get(keyOf(p))
     return o === undefined ? 0 : o - i
   }
-  const climbs = (leaderboard || []).map((p: any, i: number) => ({ p, d: moveOf(p, i) }))
-  const best = climbs.reduce((a: any, b: any) => (b.d > (a?.d || 0) ? b : a), null)
+  const rows = (leaderboard || []).map((p: any, i: number) => ({
+    p, d: moveOf(p, i), gain: oldPoints.has(keyOf(p)) ? (p.points || 0) - (oldPoints.get(keyOf(p)) || 0) : 0,
+    s: streaks.get(keyOf(p)) || 0,
+  }))
+  const climb = rows.reduce((a: any, b: any) => (b.d > (a?.d || 0) ? b : a), null)
+  const gain = rows.reduce((a: any, b: any) => (b.gain > (a?.gain || 0) ? b : a), null)
+  const hot = rows.reduce((a: any, b: any) => (b.s > (a?.s || 0) ? b : a), null)
+  const highlights = [
+    hot && hot.s >= 2 && { icon: "🔥", text: `${hot.s} in a row`, who: hot.p.username },
+    climb && climb.d > 0 && { icon: "▲", text: `Biggest climb · +${climb.d} ${climb.d === 1 ? "place" : "places"}`, who: climb.p.username },
+    gain && gain.gain > 0 && { icon: "★", text: `Best round · +${gain.gain} pts`, who: gain.p.username },
+  ].filter(Boolean) as { icon: string; text: string; who: string }[]
 
-  const rankColors = [
-    "from-amber-400 to-amber-600 border-amber-300",
-    "from-gray-400 to-gray-500 border-gray-300",
-    "from-amber-700 to-amber-800 border-amber-600",
-  ]
+  const list = (
+    <div className="relative flex w-full flex-col gap-3">
+      <AnimatePresence mode="popLayout">
+        {displayList.map((player: any, rank: number) => {
+          const k = keyOf(player)
+          const first = rank === 0
+          const s = streaks.get(k) || 0
+          return (
+            <motion.div
+              key={k}
+              layout
+              initial={{ opacity: 0, x: -40 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 40 }}
+              transition={{ layout: { type: "spring", stiffness: 90, damping: 17, mass: 1.1 }, opacity: { duration: 0.3 } }}
+              className={clsx(
+                "flex w-full items-center gap-5 rounded-2xl px-6 py-4 font-extrabold",
+                first ? "bg-[#ffd60a] text-[#0c2233] shadow-[0_18px_40px_-18px_rgba(255,214,10,.7)]" : "bg-white/10 text-white",
+              )}
+              style={{ fontSize: "clamp(1.3rem,1.55vw,2rem)" }}
+            >
+              <span className="w-10 text-center tabular-nums opacity-80">{rank + 1}</span>
+              <Avatar name={player.username || "?"} url={player.avatarUrl} size={first ? 58 : 50} />
+              <span className="min-w-0 flex-1 truncate">
+                {abbreviateName(player.username || "")}
+                {player.team && (
+                  <span className={clsx("ml-2 rounded-full px-2 py-0.5 text-sm", player.team === "A" ? "bg-[#1368ce] text-white" : "bg-[#e21b3c] text-white")}>{player.team}</span>
+                )}
+              </span>
+              {tv && phase === "new" && s >= 2 && (
+                <span className={clsx("inline-flex items-center gap-1 text-lg font-black", first ? "text-[#b3470b]" : "text-[#ffb020]")}>🔥{s}</span>
+              )}
+              {phase === "new" && !isFinal && <MoveChip d={moveOf(player, rank)} onSun={first} />}
+              <span className="w-[7.5rem] text-right tabular-nums">{player.points || 0}</span>
+            </motion.div>
+          )
+        })}
+      </AnimatePresence>
+    </div>
+  )
+
+  const teams = data?.teamMode && data?.teamScores && (
+    <div className="mb-5 flex w-full gap-3">
+      {(["A", "B"] as const).map((t) => {
+        const lead = t === "A" ? data.teamScores.A >= data.teamScores.B : data.teamScores.B > data.teamScores.A
+        return (
+          <div key={t} className={clsx("flex flex-1 items-center justify-between rounded-2xl px-6 py-3 font-black text-white",
+            t === "A" ? "bg-[#1368ce]" : "bg-[#e21b3c]", !lead && "opacity-60")}>
+            <span className="text-lg tracking-widest">TEAM {t}</span>
+            <span className="text-3xl tabular-nums">{data.teamScores[t]} <span className="text-sm opacity-70">avg</span></span>
+          </div>
+        )
+      })}
+    </div>
+  )
+
+  if (!tv) {
+    return (
+      <section className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-6 pb-10">
+        <StageCard className="p-8">
+          <p className="mb-5 text-center text-sm font-extrabold tracking-[.25em] text-white/70">LEADERBOARD</p>
+          {teams}
+          {list}
+        </StageCard>
+      </section>
+    )
+  }
 
   return (
-    <section className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4">
-      <h2 className="mb-8 text-4xl font-bold text-white drop-shadow-lg text-center uppercase tracking-wider">
-        Leaderboard
-      </h2>
-
-      {data?.teamMode && data?.teamScores && (
-        <div className="mb-4 flex w-full max-w-4xl gap-3">
-          <div className={clsx(
-            "flex flex-1 flex-col items-center rounded-2xl px-4 py-3 font-black",
-            data.teamScores.A >= data.teamScores.B
-              ? "bg-blue-500 shadow-lg shadow-blue-500/30 ring-2 ring-blue-300"
-              : "bg-blue-500/50"
-          )}>
-            <span className="text-xs font-bold uppercase tracking-widest text-blue-100/80">Team A</span>
-            <span className="text-3xl text-white tabular-nums">{data.teamScores.A}</span>
-            <span className="text-[10px] text-white/50">avg pts</span>
-          </div>
-          <div className="flex items-center font-black text-white/40 text-xl">VS</div>
-          <div className={clsx(
-            "flex flex-1 flex-col items-center rounded-2xl px-4 py-3 font-black",
-            data.teamScores.B > data.teamScores.A
-              ? "bg-red-500 shadow-lg shadow-red-500/30 ring-2 ring-red-300"
-              : "bg-red-500/50"
-          )}>
-            <span className="text-xs font-bold uppercase tracking-widest text-red-100/80">Team B</span>
-            <span className="text-3xl text-white tabular-nums">{data.teamScores.B}</span>
-            <span className="text-[10px] text-white/50">avg pts</span>
-          </div>
+    <section className="flex w-full flex-1 items-center gap-[3vw] px-[3vw] pb-[3vw]">
+      <div className="flex flex-[1.4] flex-col">
+        <p className="mb-4 text-lg font-extrabold tracking-[.25em] text-white/70">
+          {isFinal ? "FINAL SCORES" : `LEADERBOARD${questionStates?.current ? ` AFTER QUESTION ${questionStates.current}` : ""}`}
+        </p>
+        {teams}
+        {list}
+      </div>
+      {!isFinal && (
+        <div className="flex flex-1 flex-col gap-6 self-center rounded-3xl border border-white/15 bg-white/8 p-[2vw]">
+          <p className="text-base font-extrabold tracking-[.2em] text-white/70">ROUND HIGHLIGHTS</p>
+          {phase === "new" && highlights.length > 0 ? highlights.map((h, i) => (
+            <motion.div
+              key={h.text}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.9 + i * 0.25 }}
+              className="flex items-center gap-4"
+            >
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#ffd60a] text-2xl font-black text-[#0c2233]">{h.icon}</span>
+              <div className="min-w-0">
+                <p className="truncate text-[clamp(1.2rem,1.5vw,1.9rem)] font-extrabold">{abbreviateName(h.who || "")}</p>
+                <p className="text-lg font-semibold text-white/75">{h.text}</p>
+              </div>
+            </motion.div>
+          )) : (
+            <p className="text-lg font-semibold text-white/60">{phase === "new" ? "Everyone held their place this round." : "Counting…"}</p>
+          )}
         </div>
       )}
-
-      {!isFinal && phase === "new" && best && best.d > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.8 }}
-          className="mb-4 flex items-center gap-3 rounded-full bg-accent px-5 py-2 text-gray-900 shadow-lg"
-        >
-          <span className="text-xs font-black uppercase tracking-widest">Biggest climb</span>
-          <span className="text-lg font-black">{abbreviateName(best.p.username || "")}</span>
-          <span className="rounded-full bg-gray-900 px-2 py-0.5 text-sm font-black text-accent">▲ {best.d}</span>
-        </motion.div>
-      )}
-
-      <div className="flex w-full flex-col gap-3 relative">
-        <AnimatePresence mode="popLayout">
-          {displayList.map((player: any, displayIdx: number) => {
-            const safeKey = player.clientId || player.id || player.username
-            const rank = displayIdx
-            const isTop5 = rank < 5
-
-            return (
-              <motion.div
-                key={safeKey}
-                layout
-                initial={{ opacity: 0, x: -40, scale: 0.95 }}
-                animate={{
-                  opacity: 1,
-                  x: 0,
-                  scale: rank === 0 ? 1.02 : 1,
-                  y: isTop5 ? [0, -3, 0, 2, 0] : 0,
-                }}
-                exit={{ opacity: 0, x: 40, scale: 0.9 }}
-                transition={{
-                  layout: { type: "spring", stiffness: 80, damping: 16, mass: 1.2 },
-                  opacity: { duration: 0.4 },
-                  y: isTop5 ? {
-                    duration: 3 + rank * 0.5,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                    delay: rank * 0.3,
-                  } : undefined,
-                }}
-                className={clsx(
-                  "flex w-full items-center gap-4 rounded-2xl px-5 py-3 font-bold text-white shadow-lg",
-                  rank < 3
-                    ? `bg-gradient-to-r ${rankColors[rank]} border-2`
-                    : "bg-white/10 backdrop-blur-sm border border-white/15"
-                )}
-              >
-                {/* Rank */}
-                <div className={clsx("flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold",
-                  rank === 0 ? "bg-amber-300/30 text-amber-100" :
-                  rank === 1 ? "bg-gray-300/30 text-gray-100" :
-                  rank === 2 ? "bg-amber-600/30 text-amber-200" :
-                  "bg-white/10 text-white/50"
-                )}>
-                  {rank + 1}
-                </div>
-
-                {/* Avatar */}
-                <motion.div
-                  animate={isTop5 ? {
-                    rotate: [0, -2, 0, 2, 0],
-                    scale: [1, 1.03, 1, 0.98, 1],
-                  } : {}}
-                  transition={isTop5 ? {
-                    duration: 4 + rank * 0.7,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                    delay: rank * 0.4,
-                  } : {}}
-                >
-                  <Avatar player={player} size={rank < 3 ? 52 : 40} />
-                </motion.div>
-
-                {/* Name */}
-                <div className="flex-1 min-w-0">
-                  <div className={clsx("flex items-center gap-2", rank === 0 ? "text-2xl" : rank < 3 ? "text-xl" : "text-lg")}>
-                    <span className="break-words leading-tight">{abbreviateName(player.username || player.name || "")}</span>
-                    {(player as any).team && (
-                      <span className={clsx("shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-black",
-                        (player as any).team === "A" ? "bg-blue-400/30 text-blue-200" : "bg-red-400/30 text-red-200"
-                      )}>{(player as any).team}</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Movement */}
-                {phase === "new" && !isFinal && (() => {
-                  const d = moveOf(player, rank)
-                  if (d === 0) return <span className="w-10 shrink-0 text-center text-sm font-black text-white/30">–</span>
-                  return (
-                    <motion.span
-                      initial={{ opacity: 0, scale: 0.5 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: 0.6 }}
-                      className={clsx("w-10 shrink-0 text-center text-sm font-black", d > 0 ? "text-emerald-300" : "text-red-300")}
-                    >
-                      {d > 0 ? `▲${d}` : `▼${-d}`}
-                    </motion.span>
-                  )
-                })()}
-
-                {/* Points */}
-                <motion.div
-                  className={clsx("font-bold tabular-nums shrink-0",
-                    rank === 0 ? "text-3xl" : rank < 3 ? "text-2xl" : "text-xl text-amber-300"
-                  )}
-                  animate={phase === "new" && rank < 3 ? { scale: [1, 1.15, 1] } : {}}
-                  transition={{ duration: 0.5, delay: 0.3 }}
-                >
-                  {player.points || 0}
-                  <span className="ml-1 text-sm opacity-50">pts</span>
-                </motion.div>
-              </motion.div>
-            )
-          })}
-        </AnimatePresence>
-      </div>
     </section>
   )
 }

@@ -8,6 +8,7 @@ import Question from "@rahoot/web/components/game/states/Question"
 import Result from "@rahoot/web/components/game/states/Result"
 import Start from "@rahoot/web/components/game/states/Start"
 import Wait from "@rahoot/web/components/game/states/Wait"
+import { StageCard } from "@rahoot/web/components/game/ui"
 import TeamSelect from "@rahoot/web/components/game/states/TeamSelect"
 import Leaderboard from "@rahoot/web/components/game/states/Leaderboard"
 import PlayerPodium from "@rahoot/web/components/game/states/PlayerPodium"
@@ -74,7 +75,7 @@ const Game = () => {
   // Full-screen podium — no GameWrapper chrome
   if (status?.name === STATUS.FINISHED) {
     return (
-      <section className="relative flex h-dvh w-full flex-col justify-between overflow-hidden" style={{ background: "linear-gradient(135deg, #005f8a 0%, #009edf 50%, #0078b0 100%)" }}>
+      <section className="stage-bg relative flex h-dvh w-full flex-col justify-between overflow-hidden">
         <PlayerPodium data={status.data} />
       </section>
     )
@@ -102,7 +103,7 @@ const Game = () => {
       component = <Answers data={status.data} />
       break
     case STATUS.SELECT_TEAM:
-      component = <TeamSelect data={status.data} />
+      component = <StageCard className="mx-auto my-6 w-full max-w-3xl"><TeamSelect data={status.data} /></StageCard>
       break
     case STATUS.SHOW_LEADERBOARD:
       component = <Leaderboard data={status.data} />
@@ -112,7 +113,8 @@ const Game = () => {
       break
   }
 
-  return <GameWrapper statusName={status?.name}>{component}</GameWrapper>
+  const lobby = status?.name === STATUS.WAIT && !/answer|result|question|next/i.test(String((status.data as any)?.text || ""))
+  return <GameWrapper statusName={status?.name} lobby={lobby}>{component}</GameWrapper>
 }
 
 export default Game

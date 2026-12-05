@@ -26,7 +26,7 @@ const TeamSelect = ({ data }: Props) => {
   }
 
   return (
-    <section className="flex min-h-dvh w-full flex-col items-center justify-center gap-8 px-4">
+    <section className="flex w-full flex-col items-center justify-center gap-8 px-4 py-14">
       <div className="text-center">
         <h1 className="text-3xl font-black text-white drop-shadow-lg">Choose your team</h1>
         <p className="mt-2 text-sm text-white/60">Pick a side — scores are balanced by team size</p>

@@ -1,15 +1,10 @@
 "use client"
 
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
-import AnswerButton from "@rahoot/web/components/AnswerButton"
+import { AnswerTile, Pill, Ring, useSurface } from "@rahoot/web/components/game/ui"
 import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
-import {
-  ANSWERS_COLORS,
-  ANSWERS_ICONS,
-  SFX_ANSWERS_MUSIC,
-  SFX_ANSWERS_SOUND,
-} from "@rahoot/web/utils/constants"
+import { SFX_ANSWERS_MUSIC, SFX_ANSWERS_SOUND } from "@rahoot/web/utils/constants"
 import clsx from "clsx"
 import { useParams } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -25,10 +20,12 @@ const Answers = ({
   const { gameId }: { gameId?: string } = useParams()
   const { socket } = useSocket()
   const { player } = usePlayerStore()
+  const tv = useSurface() === "tv"
 
   const [cooldown, setCooldown] = useState(time)
   const [totalAnswer, setTotalAnswer] = useState(0)
   const [answered, setAnswered] = useState(false)
+  const [chosen, setChosen] = useState<number[]>([])
   const [selectedAnswers, setSelectedAnswers] = useState<number[]>([])
 
   const [sfxPop] = useSound(SFX_ANSWERS_SOUND, { volume: 0.1 })
@@ -42,6 +39,7 @@ const Answers = ({
     if (!player || answered) return
     socket?.emit("player:selectedAnswer", { gameId, data: { answerKey } })
     sfxPop()
+    setChosen([answerKey])
     setAnswered(true)
   }
 
@@ -57,6 +55,7 @@ const Answers = ({
     if (!player || answered || selectedAnswers.length === 0) return
     socket?.emit("player:selectedAnswer", { gameId, data: { answerKey: selectedAnswers } })
     sfxPop()
+    setChosen(selectedAnswers)
     setAnswered(true)
   }
 
@@ -87,114 +86,125 @@ const Answers = ({
   useEvent("game:cooldown", (sec) => { setCooldown(sec) })
   useEvent("game:playerAnswer", (count) => { setTotalAnswer(count); sfxPop() })
 
-  const timePercent = Math.round((cooldown / time) * 100)
-  const hasAnyAnswerImage = answerImages && answerImages.some(Boolean)
-
-  return (
-    <div className="flex h-full flex-1 flex-col justify-between">
-      <div className="mx-auto inline-flex h-full w-full max-w-7xl flex-1 flex-col items-center justify-center gap-4 px-4">
-        <div className="relative flex h-28 w-28 items-center justify-center">
-          <svg className="absolute inset-0 -rotate-90" viewBox="0 0 100 100" fill="none">
-            <circle cx="50" cy="50" r="44" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
-            <circle
-              cx="50" cy="50" r="44"
-              stroke={timePercent > 50 ? "#009edf" : timePercent > 25 ? "#ffd60a" : "#f87171"}
-              strokeWidth="8"
-              strokeDasharray={`${2 * Math.PI * 44}`}
-              strokeDashoffset={`${2 * Math.PI * 44 * (1 - timePercent / 100)}`}
-              strokeLinecap="round"
-              style={{ transition: "stroke-dashoffset 1s linear, stroke 0.5s" }}
-            />
-          </svg>
-          <span className={clsx("relative text-4xl font-black tabular-nums", timePercent <= 25 ? "text-red-300" : "text-white")}>{cooldown}</span>
-        </div>
-        <h2 className="text-center text-2xl font-bold text-white drop-shadow-lg md:text-4xl lg:text-5xl [text-wrap:balance]">
-          {question}
-        </h2>
-
-        {Boolean(audio) && !player && (
-          <audio className="m-4 mb-2 w-auto rounded-md" src={audio} autoPlay controls />
+  const tileContent = (key: number, answer: string) => {
+    const img = answerImages?.[key]
+    return (
+      <span className="flex w-full flex-col items-start gap-2">
+        {img && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={img} alt="" className="max-h-[110px] w-full rounded-xl border-2 border-white/30 bg-white/10 object-contain" />
         )}
-        {Boolean(video) && !player && (
-          <video className="m-4 mb-2 aspect-video max-h-60 w-auto rounded-md px-4 sm:max-h-100" src={video} autoPlay controls />
-        )}
-        {Boolean(image) && (
-          <img alt={question} src={image} className={clsx("mb-2 w-auto rounded-xl shadow-xl px-4", hasAnyAnswerImage ? "max-h-32" : "max-h-52 sm:max-h-80")} style={{ outline: "1px solid rgba(255,255,255,0.12)" }} />
-        )}
-      </div>
+        {answer && <span>{answer}</span>}
+      </span>
+    )
+  }
 
-      <div className="pb-2">
-        {/* Stats bar */}
-        <div className="mx-auto mb-3 flex w-full max-w-7xl items-center justify-between gap-3 px-4">
-          <div />
-          <div className="flex items-center gap-2 rounded-2xl bg-black/50 backdrop-blur-sm px-5 py-2.5 shadow-md">
-            <span className="text-xs font-semibold text-white/60 uppercase tracking-wide">Answers</span>
-            <span className="text-lg font-black text-white tabular-nums">{totalAnswer}</span>
-            <span className="text-xs text-white/40">/{totalPlayer}</span>
-          </div>
-        </div>
-
-        {/* Answer buttons */}
-        <div className={clsx("mx-auto mb-3 grid w-full max-w-7xl gap-3 px-3", "grid-cols-2")}>
-          {answers.map((answer, key) => {
-            const img = answerImages?.[key]
-            const isSelected = multipleAnswers && selectedAnswers.includes(key)
-            return (
-              <AnswerButton
-                key={key}
-                className={clsx(
-                  ANSWERS_COLORS[key],
-                  answered && "opacity-60 pointer-events-none",
-                  img && "!py-3 !items-start",
-                  isSelected && "ring-4 ring-white/70 brightness-110",
+  // ── TV (T3) ────────────────────────────────────────────────────────────────
+  if (tv) {
+    const hasMedia = Boolean(image || video || audio)
+    return (
+      <div className="flex w-full flex-1 flex-col px-[3vw] pb-[2.4vw]">
+        {hasMedia && (
+          <h2 className="mx-auto mt-2 max-w-[80vw] text-center text-[clamp(1.6rem,2.3vw,3rem)] leading-tight font-extrabold [text-wrap:balance]">
+            {question}
+          </h2>
+        )}
+        <div className="flex flex-1 items-center gap-[2.5vw] py-[1.6vw]">
+          <Ring value={cooldown} max={time} size={150} />
+          <div className="flex min-h-0 flex-1 items-center justify-center self-stretch">
+            {hasMedia ? (
+              <div className="flex h-full max-h-[46vh] w-full items-center justify-center rounded-3xl border border-white/15 bg-white/8 p-4">
+                {Boolean(image) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img alt="" src={image} className="max-h-full max-w-full rounded-xl object-contain" />
                 )}
-                icon={ANSWERS_ICONS[key]}
-                hotkey={player ? key + 1 : undefined}
-                onClick={multipleAnswers ? handleToggle(key) : handleAnswer(key)}
-              >
-                <span className="flex flex-col items-start gap-1.5 w-full">
-                  {img && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={img}
-                      alt=""
-                      className="w-full rounded-xl object-contain shadow-lg border-2 border-white/30"
-                      style={{ maxHeight: "120px" }}
-                    />
-                  )}
-                  {answer && <span>{answer}</span>}
-                </span>
-              </AnswerButton>
-            )
-          })}
-        </div>
-        {player && answered && (
-          <p className="mx-auto mb-2 w-full max-w-7xl rounded-xl bg-white/10 px-4 py-3 text-center text-lg font-bold text-white">
-            Answer locked in. Look at the TV for the result.
-          </p>
-        )}
-        {player && !answered && (
-          <p className="mb-2 text-center text-sm font-semibold text-white/50">
-            Click an answer or press {multipleAnswers ? "1-4, then Enter" : "1-4"}
-          </p>
-        )}
-        {multipleAnswers && !answered && (
-          <div className="mx-auto mb-2 flex w-full max-w-7xl justify-center px-3">
-            <button
-              onClick={handleConfirm}
-              disabled={selectedAnswers.length === 0}
-              className={clsx(
-                "rounded-2xl px-10 py-3 text-base font-black text-white shadow-lg transition-all duration-150 active:scale-[0.97]",
-                selectedAnswers.length > 0
-                  ? "bg-white/20 hover:bg-white/30 backdrop-blur-sm"
-                  : "bg-white/5 opacity-40 cursor-not-allowed"
-              )}
-            >
-              {selectedAnswers.length === 0 ? "Select answers" : `Confirm (${selectedAnswers.length} selected)`}
-            </button>
+                {Boolean(video) && (
+                  <video className="aspect-video max-h-full rounded-xl" src={video} autoPlay controls />
+                )}
+                {Boolean(audio) && !video && (
+                  <audio className="w-2/3" src={audio} autoPlay controls />
+                )}
+              </div>
+            ) : (
+              <h2 className="max-w-[62vw] text-center text-[clamp(2.2rem,3.6vw,4.8rem)] leading-[1.12] font-extrabold [text-wrap:balance]">
+                {question}
+              </h2>
+            )}
           </div>
-        )}
+          <div className="flex w-[9vw] shrink-0 flex-col items-center">
+            <span className="text-[clamp(3rem,4vw,5.5rem)] leading-none font-black tabular-nums">{totalAnswer}</span>
+            <span className="mt-1 text-lg font-bold text-white/70">of {totalPlayer} answered</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          {answers.map((answer, key) => (
+            <AnswerTile key={key} index={key} big hotkey={key + 1}>{tileContent(key, answer)}</AnswerTile>
+          ))}
+        </div>
       </div>
+    )
+  }
+
+  // ── Player PC (J3) ─────────────────────────────────────────────────────────
+  const pct = time > 0 ? Math.max(0, Math.min(100, (cooldown / time) * 100)) : 0
+  return (
+    <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-[4vw] pb-8">
+      <h2 className="mx-auto mt-4 max-w-[70vw] text-center text-[clamp(1.6rem,2.5vw,3rem)] leading-tight font-extrabold [text-wrap:balance]">
+        {question}
+      </h2>
+      <div className="mx-auto mt-5 flex w-[50vw] items-center gap-3">
+        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#e3eaf0]">
+          <div className={clsx("h-full rounded-full transition-[width] duration-1000 ease-linear", pct > 25 ? "bg-[#009edf]" : "bg-[#e21b3c]")} style={{ width: `${pct}%` }} />
+        </div>
+        <Pill className="!bg-[#0c2233] tabular-nums">{cooldown} s</Pill>
+      </div>
+
+      {Boolean(image) && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img alt="" src={image} className="mx-auto mt-5 max-h-[24vh] w-auto rounded-2xl shadow-lg" />
+      )}
+
+      <div className="mt-7 grid flex-1 auto-rows-fr grid-cols-2 gap-5">
+        {answers.map((answer, key) => {
+          const isChosen = chosen.includes(key)
+          const isSelected = multipleAnswers && selectedAnswers.includes(key)
+          return (
+            <AnswerTile
+              key={key}
+              index={key}
+              big
+              hotkey={key + 1}
+              selected={isSelected || (answered && isChosen)}
+              state={answered && !isChosen ? "dim" : "normal"}
+              onClick={answered ? undefined : (multipleAnswers ? handleToggle(key) : handleAnswer(key))}
+            >
+              {tileContent(key, answer)}
+            </AnswerTile>
+          )
+        })}
+      </div>
+
+      {answered ? (
+        <div className="anim-rise mx-auto mt-6 flex items-center gap-3 rounded-2xl bg-[#0c2233] px-7 py-4 text-xl font-bold text-white shadow-xl">
+          <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="#7dffb0" strokeWidth="2.6" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><path d="m7 12.5 3.2 3.2L17 9" /></svg>
+          Answer locked in. Look at the TV for the result.
+        </div>
+      ) : multipleAnswers ? (
+        <div className="mt-6 flex items-center justify-center gap-4">
+          <span className="text-base font-semibold text-[#5d7182]">Pick every right answer (1–4), then confirm</span>
+          <button
+            onClick={handleConfirm}
+            disabled={selectedAnswers.length === 0}
+            className="rounded-2xl bg-[#009edf] px-8 py-3 text-lg font-black text-white shadow-[inset_0_-4px_0_rgba(0,0,0,.18)] disabled:opacity-40"
+          >
+            {selectedAnswers.length === 0 ? "Confirm" : `Confirm (${selectedAnswers.length}) · Enter`}
+          </button>
+        </div>
+      ) : (
+        <p className="mt-5 text-center text-base font-semibold text-[#5d7182]">
+          Click or press 1–4 · faster answers earn more points
+        </p>
+      )}
     </div>
   )
 }

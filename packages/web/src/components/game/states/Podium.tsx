@@ -14,6 +14,7 @@ import { useEffect, useState, useRef } from "react"
 import ReactConfetti from "react-confetti"
 import useSound from "use-sound"
 import { motion, AnimatePresence } from "motion/react"
+import { Avatar, Logo, Pill } from "@rahoot/web/components/game/ui"
 
 import { useRouter } from "next/navigation"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -32,40 +33,6 @@ type Particle = {
   delay: number
   size: number
   drift: number
-}
-
-const PodiumAvatar = ({ player, size, delay = 0 }: { player: any; size: number; delay?: number }) => {
-  const p = player as any
-  return (
-    <motion.div
-      animate={{
-        y: [0, -6, 0, -3, 0],
-        rotate: [0, -3, 0, 3, 0],
-        scale: [1, 1.05, 1, 1.03, 1],
-      }}
-      transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut", delay }}
-    >
-      <div
-        className="overflow-hidden rounded-2xl border-4 border-white bg-white shadow-xl"
-        style={{ width: size, height: size }}
-      >
-        {p.avatarUrl ? (
-          <div className="relative h-full w-full">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.avatarUrl} alt="" className="h-full w-full object-contain p-1"
-              onError={(e) => { e.currentTarget.style.display = "none"; e.currentTarget.nextElementSibling?.classList.remove("hidden") }} />
-            <div className="hidden absolute inset-0 flex items-center justify-center bg-primary/10 font-bold text-primary" style={{ fontSize: size * 0.4 }}>
-              {(player.username || "?").charAt(0).toUpperCase()}
-            </div>
-          </div>
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-primary/10 font-bold text-primary" style={{ fontSize: size * 0.4 }}>
-            {(player.username || "?").charAt(0).toUpperCase()}
-          </div>
-        )}
-      </div>
-    </motion.div>
-  )
 }
 
 const Podium = ({ data: { subject, top, questions } }: Props) => {
@@ -189,18 +156,6 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
     ;(socket as any).emit("manager:cancelQuestion", { gameId, questionIndex })
   }
 
-  const podiumHeights = ["h-[55%]", "h-[45%]", "h-[35%]"]
-  const podiumColors = [
-    "from-amber-400 via-yellow-400 to-amber-500",
-    "from-gray-400 via-gray-300 to-gray-400",
-    "from-amber-700 via-amber-600 to-amber-800",
-  ]
-  const badgeColors = [
-    "border-amber-300 bg-amber-200 text-amber-800",
-    "border-gray-300 bg-gray-200 text-gray-600",
-    "border-amber-600 bg-amber-500 text-amber-100",
-  ]
-  const avatarSizes = [100, 80, 72]
   const order = top.length >= 3 ? [1, 0, 2] : top.length === 2 ? [1, 0] : [0]
   const cancelledCount = questions?.filter((q) => q.cancelled).length ?? 0
   const hasQuestionsPanel = questions && questions.length > 0
@@ -236,13 +191,6 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
         </AnimatePresence>
       </div>
 
-      {/* Back to Manager */}
-      <div className="absolute top-4 right-8 z-50">
-        <button onClick={handleExit} className="flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20 transition-colors">
-          Back to Manager
-        </button>
-      </div>
-
       {apparition >= 5 && (
         <ReactConfetti width={width} height={height} className="h-full w-full" numberOfPieces={300} recycle={true} colors={["#ffd60a", "#009edf", "#e21b3c", "#26890c", "#ffffff"]} />
       )}
@@ -253,72 +201,58 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
         </div>
       )}
 
+      <header className="relative z-50 flex items-center justify-between gap-4 px-[3vw] pt-6">
+        <Logo />
+        <Pill className="text-base">{subject} · {top.length} on the podium</Pill>
+        <button onClick={handleExit} className="rounded-full bg-white/12 px-5 py-2 text-sm font-bold text-white hover:bg-white/20">
+          Back to Manager
+        </button>
+      </header>
+
       <section
-        className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-between pt-12"
-        style={{ paddingBottom: hasQuestionsPanel ? "4rem" : "1.5rem" }}
+        className="relative flex w-full flex-1 items-end justify-center gap-[1.6vw] px-[3vw]"
+        style={{ paddingBottom: hasQuestionsPanel ? "3rem" : "0" }}
       >
-        <motion.h2
-          initial={{ opacity: 0, y: -30 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center text-3xl font-bold text-white drop-shadow-lg md:text-4xl"
-        >
-          {subject}
-        </motion.h2>
+        {order.map((playerIdx) => {
+          if (!top[playerIdx]) return null
+          const player = top[playerIdx]
+          const isFirst = playerIdx === 0
+          const showAt = playerIdx === 2 ? 1 : playerIdx === 1 ? 2 : 4
+          const block = [
+            { h: "h-[42vh]", bg: "bg-[#ffd60a]", ring: "#ffd60a", av: 150, num: "text-[9vw]" },
+            { h: "h-[30vh]", bg: "bg-[#c9d6df]", ring: "#c9d6df", av: 120, num: "text-[7vw]" },
+            { h: "h-[21vh]", bg: "bg-[#d79a6a]", ring: "#d79a6a", av: 120, num: "text-[7vw]" },
+          ][playerIdx]
 
-        <div
-          style={{ gridTemplateColumns: `repeat(${Math.min(top.length, 3)}, 1fr)` }}
-          className="grid w-full max-w-200 flex-1 items-end justify-center justify-self-end overflow-x-visible overflow-y-hidden gap-3 px-4"
-        >
-          {order.map((playerIdx) => {
-            if (!top[playerIdx]) return null
-            const player = top[playerIdx]
-            const isFirst = playerIdx === 0
-            const showAt = playerIdx === 2 ? 1 : playerIdx === 1 ? 2 : 4
-
-            return (
+          return (
+            <motion.div
+              key={playerIdx}
+              initial={{ y: "110%", opacity: 0 }}
+              animate={apparition >= showAt ? { y: 0, opacity: 1 } : { y: "110%", opacity: 0 }}
+              transition={{ duration: isFirst ? 1.5 : 1, ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut" }}
+              className="z-20 flex w-[16vw] flex-col items-center gap-3"
+              style={{ zIndex: isFirst ? 30 : 20 - playerIdx }}
+            >
               <motion.div
-                key={playerIdx}
-                initial={{ y: "100%", opacity: 0 }}
-                animate={apparition >= showAt ? { y: 0, opacity: 1 } : { y: "100%", opacity: 0 }}
-                transition={{
-                  duration: isFirst ? 1.5 : 1,
-                  ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut",
-                }}
-                className={clsx("z-20 flex flex-col items-center gap-3", podiumHeights[playerIdx])}
-                style={{ zIndex: isFirst ? 30 : 20 - playerIdx }}
+                animate={apparition >= 5 ? { y: [0, -10, 0, -5, 0] } : {}}
+                transition={{ duration: 3 + playerIdx * 0.5, repeat: Infinity, ease: "easeInOut", delay: playerIdx * 0.3 }}
               >
-                <motion.div
-                  animate={apparition >= 5 ? { y: [0, -8, 0, -4, 0], scale: [1, 1.08, 1, 1.04, 1] } : {}}
-                  transition={{ duration: 3 + playerIdx * 0.5, repeat: Infinity, ease: "easeInOut", delay: playerIdx * 0.3 }}
-                >
-                  <PodiumAvatar player={player} size={avatarSizes[playerIdx]} delay={playerIdx * 0.5} />
-                </motion.div>
-
-                <motion.p
-                  initial={{ opacity: 0 }}
-                  animate={apparition >= (isFirst ? 5 : showAt) ? { opacity: 1 } : { opacity: 0 }}
-                  className={clsx("text-center font-bold text-white drop-shadow-lg leading-tight", isFirst ? "text-2xl md:text-3xl" : "text-xl md:text-2xl")}
-                >
-                  {abbreviateName(player.username || "")}
-                </motion.p>
-
-                <div className={clsx("flex h-full w-full flex-col items-center gap-3 rounded-t-xl pt-4 text-center shadow-2xl bg-gradient-to-b", podiumColors[playerIdx])}>
-                  <div className={clsx("flex items-center justify-center rounded-full border-4 font-bold text-2xl drop-shadow-md", badgeColors[playerIdx], isFirst ? "h-16 w-16 text-3xl" : "h-12 w-12")}>
-                    {playerIdx + 1}
-                  </div>
-                  <motion.p
-                    animate={apparition >= 5 && isFirst ? { scale: [1, 1.1, 1] } : {}}
-                    transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    className={clsx("font-bold text-white drop-shadow-lg", isFirst ? "text-2xl" : "text-xl")}
-                  >
-                    {player.points}
-                    <span className="ml-1 text-sm opacity-60">pts</span>
-                  </motion.p>
-                </div>
+                <Avatar name={player.username || "?"} url={(player as any).avatarUrl} size={block.av} ring={block.ring} />
               </motion.div>
-            )
-          })}
-        </div>
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={apparition >= (isFirst ? 5 : showAt) ? { opacity: 1 } : { opacity: 0 }}
+                className={clsx("max-w-full truncate text-center font-black", isFirst ? "text-[2.1vw]" : "text-[1.7vw]")}
+              >
+                {abbreviateName(player.username || "")}
+              </motion.p>
+              <div className={clsx("flex w-full flex-col items-center rounded-t-[1.4rem] pt-4 text-[#0c2233] shadow-2xl", block.h, block.bg)}>
+                <span className={clsx("leading-none font-black", block.num)}>{playerIdx + 1}</span>
+                <span className="mt-2 text-[1.5vw] font-extrabold tabular-nums">{player.points} pts</span>
+              </div>
+            </motion.div>
+          )
+        })}
       </section>
 
       {/* Question Management Panel */}

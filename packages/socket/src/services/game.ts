@@ -270,11 +270,12 @@ class Game {
     this.manager.id = socket.id
     this.manager.connected = true
 
+    // Before the start the host screen is the lobby: it has no WAIT screen, and
+    // sending WAIT left it blank with the PIN gone.
     const status = this.managerStatus ||
-      this.lastBroadcastStatus || {
-        name: STATUS.WAIT,
-        data: { text: "Waiting for players" },
-      }
+      (!this.started
+        ? { name: STATUS.SHOW_ROOM, data: { text: "Waiting for the players", inviteCode: this.inviteCode } }
+        : this.lastBroadcastStatus || { name: STATUS.WAIT, data: { text: "Waiting for players" } })
 
     socket.emit("manager:successReconnect", {
       gameId: this.gameId,

@@ -42,6 +42,7 @@ function AutoTextarea({ value, onChange, className, placeholder, style }: {
 type Props = {
   quizzList: QuizzWithId[]
   onSelect: (_id: string, _mode?: "classic" | "team") => void
+  initialSearch?: string
   onListChange?: (_list: any[]) => void
   regionFilter?: "all" | "BR" | "MY" | "CN"
 }
@@ -197,9 +198,9 @@ const parseQuizImport = async (file: File): Promise<{ subject: string; questions
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all" }: Props) => {
+const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", initialSearch = "" }: Props) => {
   const [localList, setLocalList] = useState<any[]>([])
-  const [searchQuery, setSearchQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState(initialSearch)
   const [sortBy, setSortBy] = useState("recent")
   const [gamesFilter, setGamesFilter] = useState("all")
   const [periodFilter, setPeriodFilter] = useState("all")
@@ -859,8 +860,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all" }
         <Button variant="accent" onClick={openNewQuizz}>+ New Quiz</Button>
       </div>
 
-      {/* List */}
-      <div className="flex flex-col gap-2">
+      {/* Library cards */}
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-4">
         {filteredList.map((quizz, index) => {
           const acc = getQuizAccuracy(quizz)
           const playerCount = quizz.lastSessionStats?.length || 0
@@ -873,30 +874,33 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all" }
           const quandoJogou = quizz.lastPlayedAt
             || (quizz.lastSoloAt ? new Date(quizz.lastSoloAt).toLocaleDateString("en-US") + " (solo)" : "")
           const isSelected = selected === quizz.id
+          const banners = ["linear-gradient(135deg,#0a78b0,#002438)", "linear-gradient(135deg,#26890c,#0b4a2c)", "linear-gradient(135deg,#d89e00,#7a4d00)", "linear-gradient(135deg,#e21b3c,#7a0f22)"]
           return (
             <div key={quizz.id}
-              className={clsx("flex items-center gap-3 rounded-xl p-3 cursor-pointer transition-all", isSelected ? "bg-accent/10 border-2 border-accent" : "bg-white border-2 border-transparent hover:bg-gray-50")}
+              className={clsx("group flex cursor-pointer flex-col gap-2 rounded-2xl bg-white p-3.5 transition-all", isSelected ? "shadow-[0_0_0_3px_#ffd60a]" : "shadow-[0_1px_0_#dfe7ee,0_0_0_1px_#e8eef3] hover:shadow-[0_0_0_2px_#009edf]")}
               onClick={handleSelect(quizz.id)}
             >
-              <ShapeIcon index={index} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <div className="truncate text-sm font-semibold text-gray-800">{quizz.subject}</div>
-                  {quizz.group && (
-                    <span className={clsx("shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold", quizz.group === "ATP" ? "bg-purple-100 text-purple-700" : quizz.group === "ATD" ? "bg-orange-100 text-orange-700" : "bg-gray-100 text-gray-500")}>{quizz.group}</span>
-                  )}
-                </div>
-                <div className="text-[11px] text-gray-400">{quizz.createdBy || "System"} · {quizz.questions?.length || 0} questions</div>
-                <div className="text-[11px] font-medium text-primary">{quandoJogou || "Never played"}</div>
+              <div className="relative flex h-24 items-end rounded-xl p-3" style={{ background: banners[index % 4] }}>
+                <span className="absolute top-3 left-3 opacity-90"><ShapeIcon index={index} /></span>
+                {quizz.group && (
+                  <span className="absolute top-3 right-3 rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-[#0c2233]">{quizz.group}</span>
+                )}
+                <span className="ml-auto rounded-md bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white">{quizz.questions?.length || 0} questions</span>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="text-center"><div className="text-sm font-semibold text-gray-700">{playerCount}</div><div className="text-[10px] text-gray-400">Players</div></div>
-                <div className="text-center"><div className="text-sm font-semibold text-gray-700">{quizz.totalGamesPlayed || 0}</div><div className="text-[10px] text-gray-400">Sessions</div></div>
-                <div className="text-center" title="Individual solo attempts"><div className={clsx("text-sm font-semibold", soloCount ? "text-primary" : "text-gray-700")}>{soloCount}</div><div className="text-[10px] text-gray-400">Solo</div></div>
-                {acc >= 0 ? <AccuracyBadge value={acc} /> : <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-400">--</span>}
+              <div className="min-w-0">
+                <div className="line-clamp-2 min-h-[2.5rem] text-[15px] leading-tight font-extrabold text-[#0c2233]">{quizz.subject}</div>
+                <div className="mt-1 truncate text-xs text-[#5d7182]">{quizz.createdBy || "System"} · {quandoJogou || "Never played"}</div>
               </div>
-              <div className="flex gap-1 shrink-0">
-                <button onClick={(e) => handleEdit(quizz, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-[11px] hover:bg-gray-200" title="Edit">&#9998;</button>
+              <div className="flex items-center gap-3 text-xs text-[#5d7182]">
+                <span><b className="text-[#0c2233]">{playerCount}</b> players</span>
+                <span><b className="text-[#0c2233]">{quizz.totalGamesPlayed || 0}</b> live</span>
+                <span title="Individual solo attempts"><b className={soloCount ? "text-[#009edf]" : "text-[#0c2233]"}>{soloCount}</b> solo</span>
+                <span className="ml-auto">{acc >= 0 ? <AccuracyBadge value={acc} /> : <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-400">--</span>}</span>
+              </div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <button onClick={(e) => { e.stopPropagation(); onSelect(quizz.id) }} className="rounded-lg bg-[#009edf] px-3.5 py-1.5 text-xs font-black text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)]">▶ Play</button>
+                <button onClick={(e) => handleEdit(quizz, e)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#005f8a] ring-1 ring-[#cfe3ef] hover:bg-[#e6f5fc]">Edit</button>
+                <span className="flex-1" />
                 <button onClick={(e) => handleCopy(quizz, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-[11px] hover:bg-gray-200" title="Copy">&#128203;</button>
                 <button onClick={(e) => handleGoToStats(quizz.id, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-[11px] hover:bg-gray-200" title="Stats">&#128202;</button>
                 <button onClick={(e) => handleDelete(quizz.id, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-[11px] text-answer-red hover:bg-red-100" title="Delete">&#128465;</button>

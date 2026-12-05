@@ -5,6 +5,7 @@ import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import { useEffect, useState, useRef } from "react"
 import { motion, AnimatePresence } from "motion/react"
+import { Avatar, Pill } from "@rahoot/web/components/game/ui"
 
 type Props = {
   data: PlayerStatusDataMap["WAIT"]
@@ -33,33 +34,6 @@ const WAIT_REACTIONS = [
   { emoji: "🍌", label: "Banana!"     },
   { emoji: "🔥", label: "On fire!"    },
 ]
-
-const PlayerAvatar = ({ player, size = 48 }: { player: RoomPlayer; size?: number }) => (
-  <div
-    className="overflow-hidden rounded-xl border-2 border-white/30 bg-white/20 shadow-md"
-    style={{ width: size, height: size, flexShrink: 0 }}
-  >
-    {player.avatarUrl ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={player.avatarUrl}
-        alt={player.username}
-        className="h-full w-full object-contain p-0.5"
-        onError={(e) => {
-          e.currentTarget.style.display = "none"
-          const fb = e.currentTarget.nextElementSibling as HTMLElement | null
-          if (fb) fb.style.display = "flex"
-        }}
-      />
-    ) : null}
-    <div
-      style={{ display: player.avatarUrl ? "none" : "flex", fontSize: size * 0.4, width: size, height: size }}
-      className="items-center justify-center font-bold text-white/70"
-    >
-      {(player.username || "?").charAt(0).toUpperCase()}
-    </div>
-  </div>
-)
 
 const Wait = ({ data: { text } }: Props) => {
   const { socket } = useSocket()
@@ -109,109 +83,81 @@ const Wait = ({ data: { text } }: Props) => {
   }
 
   const meUsername = player?.username?.toLowerCase() ?? ""
+  const others = players.filter((p) => p.username.toLowerCase() !== meUsername)
+  const me = players.find((p) => p.username.toLowerCase() === meUsername)
+  const inGame = /result|answer|question|next/i.test(text)
+  const locked = /to answer/i.test(text)
 
   return (
-    <section className="relative mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-4 pt-8 pb-32 overflow-hidden">
-
-      {/* Floating reaction bubbles */}
+    <section className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-10">
+      {/* Reactions from the room */}
       <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden">
         <AnimatePresence>
           {bubbles.map(b => (
             <motion.div
               key={b.id}
-              style={{ position: "absolute", bottom: 100, left: `${b.x}%` }}
-              initial={{ y: 0, opacity: 1, scale: 0.7 }}
-              animate={{ y: -380, opacity: [1, 1, 0.8, 0], scale: [0.7, 1.1, 1, 0.9] }}
-              exit={{}}
-              transition={{ duration: 3.2, ease: [0.25, 0.8, 0.3, 1] }}
-              className="flex flex-col items-center gap-1"
+              style={{ position: "absolute", bottom: 40, left: `${b.x}%` }}
+              initial={{ y: 0, opacity: 0, scale: 0.7 }}
+              animate={{ y: -420, opacity: [0, 1, 1, 0], scale: [0.7, 1.08, 1, 0.95] }}
+              transition={{ duration: 3.4, ease: [0.25, 0.8, 0.3, 1] }}
+              className="flex items-center gap-2 rounded-full bg-white py-1 pr-3 pl-1 shadow-xl ring-1 ring-[#dfe7ee]"
             >
-              {/* Player chip */}
-              <div className="flex items-center gap-1.5 rounded-full bg-black/70 backdrop-blur-sm px-3 py-1.5 shadow-xl border border-white/10">
-                <PlayerAvatar player={{ id: "", username: b.username, avatarUrl: b.avatarUrl }} size={22} />
-                <span className="text-[11px] font-bold text-white/90 max-w-[90px] truncate">{b.username}</span>
-                <span className="text-xl">{b.emoji}</span>
-              </div>
-              <span className="text-[10px] font-semibold text-white/60 bg-black/40 rounded-full px-2 py-0.5">{b.label}</span>
+              <Avatar name={b.username} url={b.avatarUrl} size={26} />
+              <span className="max-w-[110px] truncate text-xs font-bold text-[#0c2233]">{b.username}</span>
+              <span className="text-2xl leading-none">{b.emoji}</span>
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
 
-      {/* Title */}
-      <motion.h2
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-2 text-center text-3xl font-bold text-white drop-shadow-lg md:text-4xl"
-      >
-        {text}
-      </motion.h2>
-
-      {/* Player count pill */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.8 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.2 }}
-        className="mb-6 rounded-full bg-black/40 px-5 py-2"
-      >
-        <span className="text-lg font-bold text-white/80">
-          {players.length} {players.length === 1 ? "player" : "players"} joined
-        </span>
+      <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 260, damping: 18 }}>
+        <Avatar name={player?.username || "?"} url={me?.avatarUrl || (player as any)?.avatarUrl} size={150} ring="#009edf" className="outline-[6px] outline-white outline" />
       </motion.div>
 
-      {/* Player grid */}
-      {players.length > 0 && (
-        <div className="mb-6 flex flex-wrap justify-center gap-3 w-full max-w-2xl">
-          {players.map((p, i) => {
-            const isMe = p.username.toLowerCase() === meUsername
-            return (
-              <motion.div
-                key={p.id}
-                initial={{ opacity: 0, scale: 0.6, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                transition={{ delay: i * 0.04, type: "spring", stiffness: 300, damping: 20 }}
-                className={`flex flex-col items-center gap-1 ${isMe ? "scale-110" : ""}`}
-              >
-                <div className={`rounded-2xl p-0.5 ${isMe ? "bg-gradient-to-br from-accent to-primary shadow-lg shadow-primary/30" : "bg-white/10"}`}>
-                  <PlayerAvatar player={p} size={52} />
-                </div>
-                <div className={`rounded-lg px-2 py-0.5 text-xs font-bold shadow ${isMe ? "bg-accent text-gray-900" : "bg-primary/80 text-white"}`}>
-                  {p.username}
-                  {isMe && <span className="ml-1 opacity-60">(you)</span>}
-                </div>
-              </motion.div>
-            )
-          })}
+      <h2 className="mt-7 text-center text-[clamp(2rem,3vw,3.4rem)] font-black">
+        {locked ? "Answer locked in." : inGame ? text : "You're in."}
+      </h2>
+      <p className="mt-2 max-w-xl text-center text-lg font-medium text-[#5d7182]">
+        {locked ? "Waiting for the others to answer. The result shows on the TV." : inGame ? "Hang on, the results are on the TV." : "Look at the TV: the game starts when the host begins."}
+      </p>
+
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <Pill light>{players.length} in the room</Pill>
+        {!inGame && <Pill light>{text}</Pill>}
+      </div>
+
+      {others.length > 0 && (
+        <div className="mt-6 flex max-w-3xl flex-wrap justify-center gap-2">
+          {others.slice(0, 24).map((p, i) => (
+            <motion.span
+              key={p.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(i, 12) * 0.03 }}
+              className="flex items-center gap-2 rounded-full bg-white py-1 pr-3 pl-1 text-sm font-bold shadow-[0_0_0_1px_#dfe7ee]"
+            >
+              <Avatar name={p.username} url={p.avatarUrl} size={26} />
+              {p.username.split(" ")[0]}
+            </motion.span>
+          ))}
+          {others.length > 24 && <Pill light>+{others.length - 24}</Pill>}
         </div>
       )}
 
-      {players.length === 0 && (
-        <div className="mb-6 flex flex-col items-center gap-3">
-          <div className="flex gap-1">
-            {[0,1,2].map(i => (
-              <motion.div key={i} className="h-3 w-3 rounded-full bg-white/40"
-                animate={{ y: [0, -8, 0] }}
-                transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.2 }} />
-            ))}
-          </div>
-          <p className="text-sm text-white/50">Waiting for players to join…</p>
-        </div>
-      )}
-
-      {/* Reaction buttons — fixed bottom */}
-      <div className="fixed bottom-0 left-0 right-0 z-[90] flex flex-col items-center pb-4 pt-2 bg-gradient-to-t from-black/50 to-transparent">
-        <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-white/40">Express yourself</p>
-        <div className="flex flex-wrap justify-center gap-2 px-4 max-w-md">
+      {/* Reactions */}
+      <div className="mt-9 flex flex-col items-center gap-2">
+        <p className="text-xs font-extrabold tracking-[.25em] text-[#5d7182]">REACT · THE TV SEES IT</p>
+        <div className="flex flex-wrap justify-center gap-2">
           {WAIT_REACTIONS.map(r => (
             <motion.button
               key={r.emoji}
-              whileHover={{ scale: 1.15 }}
-              whileTap={{ scale: 0.82 }}
+              whileHover={{ scale: 1.12, y: -2 }}
+              whileTap={{ scale: 0.88 }}
               onClick={() => fireReaction(r)}
-              className="flex items-center gap-1.5 rounded-2xl bg-black/60 backdrop-blur-md border border-white/10 px-3 py-2 shadow-lg hover:bg-white/10 transition-colors"
+              title={r.label}
+              className="grid h-14 w-14 place-items-center rounded-2xl bg-white text-3xl shadow-[0_0_0_1px_#dfe7ee,0_6px_14px_-8px_rgba(12,34,51,.35)] hover:shadow-[0_0_0_2px_#009edf]"
             >
-              <span className="text-2xl">{r.emoji}</span>
-              <span className="text-[11px] font-semibold text-white/80">{r.label}</span>
+              {r.emoji}
             </motion.button>
           ))}
         </div>
