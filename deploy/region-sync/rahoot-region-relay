@@ -1,0 +1,15 @@
+#!/bin/bash
+# Forced command for the rahoot-region-sync key from .23 (see authorized_keys).
+# Only two actions are allowed; anything else is refused.
+set -euo pipefail
+MY="ubuntu@172.24.66.243"
+K=(-i /root/.ssh/id_mys243 -o BatchMode=yes -o ConnectTimeout=20)
+C=/home/sdts/config
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  pull-my)
+    exec ssh "${K[@]}" "$MY" "tar -C $C/quizz -czf - --exclude='*.bak*' ." ;;
+  push-br)
+    now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    exec ssh "${K[@]}" "$MY" "set -e; sudo -n mkdir -p $C/remote; t=\$(sudo -n mktemp -d $C/remote/.BR.XXXXXX); sudo -n mkdir -p \$t/quizz; sudo -n tar -xzf - -C \$t/quizz; n=\$(sudo -n find \$t/quizz -maxdepth 1 -name '*.json' | wc -l); if [ \$n -lt 1 ]; then sudo -n rm -rf \$t; echo 'no quizzes received' >&2; exit 1; fi; echo $now | sudo -n tee \$t/SYNCED_AT >/dev/null; sudo -n chmod -R a+rX \$t; sudo -n rm -rf $C/remote/BR.old; [ -d $C/remote/BR ] && sudo -n mv $C/remote/BR $C/remote/BR.old; sudo -n mv \$t $C/remote/BR; sudo -n rm -rf $C/remote/BR.old; echo \$n" ;;
+  *) echo "refused" >&2; exit 1 ;;
+esac
