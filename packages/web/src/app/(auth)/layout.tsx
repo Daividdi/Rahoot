@@ -3,6 +3,7 @@
 import logo from "@rahoot/web/assets/logo.svg"
 import AuthLoader from "@rahoot/web/components/AuthLoader"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
+import BrandTiles from "@rahoot/web/components/BrandTiles"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import Image from "next/image"
 import Link from "next/link"
@@ -49,11 +50,7 @@ const AuthLayout = ({ children }: PropsWithChildren) => {
           <p className="mt-5 max-w-md text-lg font-medium text-white/75">
             Sign in with your network account so every result goes straight to your history and to the ranking.
           </p>
-          <div className="mt-8 grid max-w-sm grid-cols-2 gap-2">
-            {["#e21b3c", "#1368ce", "#d89e00", "#26890c"].map((c, i) => (
-              <span key={c} className="h-12 rounded-xl shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]" style={{ background: c, opacity: 0.9 - i * 0.12 }} />
-            ))}
-          </div>
+          <BrandTiles />
         </div>
         <p className="relative z-10 text-sm font-semibold text-white/50">Rahoot 2.0 preview</p>
       </div>
