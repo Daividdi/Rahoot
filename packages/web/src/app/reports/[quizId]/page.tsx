@@ -509,7 +509,7 @@ export default function ReportDashboard() {
                   <h2 className="text-xl font-semibold text-gray-800 mb-1">{globalAcc >= 70 ? "Well played!" : globalAcc >= 40 ? "Getting there" : "Needs improvement"}</h2>
                   <p className="text-sm text-gray-400 mb-3">Play again to improve scores or challenge new players.</p>
                   <div className="flex gap-2 flex-wrap">
-                    <button onClick={() => setShowPodium(true)} className="btn-3d rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">View Podium</button>
+                    <button onClick={() => setShowPodium(true)} className="btn-chunky rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">View Podium</button>
                     <button onClick={handleExcelExport} disabled={!!exporting} className="rounded-lg bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-60 transition-colors">⬇ Excel</button>
                     <button onClick={handlePDFExport} disabled={!!exporting} className="rounded-lg bg-gray-100 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-60 transition-colors">⬇ PDF</button>
                   </div>
@@ -575,7 +575,7 @@ export default function ReportDashboard() {
                     </div>
                   ))}
                 {difficultQuestions.length > 0 && (
-                  <button onClick={handleCreateReinforce} className="mt-2 w-full btn-3d rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white">
+                  <button onClick={handleCreateReinforce} className="mt-2 w-full btn-chunky rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-white">
                     Create reinforcement quiz ({difficultQuestions.length})
                   </button>
                 )}

@@ -7,7 +7,7 @@ const Input = ({ className, type = "text", ...otherProps }: Props) => (
   <input
     type={type}
     className={clsx(
-      "rounded-lg border-2 border-gray-200 bg-gray-50 p-3 text-base font-semibold text-gray-800 outline-none transition-all placeholder:text-gray-400 focus:border-primary focus:bg-white",
+      "input-chunky min-h-11 px-3.5 py-2.5 text-base font-semibold",
       className,
     )}
     {...otherProps}

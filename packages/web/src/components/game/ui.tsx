@@ -16,7 +16,7 @@ export const SurfaceProvider = ({ surface, children }: PropsWithChildren<{ surfa
 )
 export const useSurface = () => useContext(SurfaceContext)
 
-export const ANSWER_BG = ["bg-[#e21b3c]", "bg-[#1368ce]", "bg-[#d89e00]", "bg-[#26890c]"]
+export const ANSWER_BG = ["bg-answer-red", "bg-answer-blue", "bg-answer-yellow", "bg-answer-green"]
 export const ANSWER_HEX = ["#e21b3c", "#1368ce", "#d89e00", "#26890c"]
 
 const ANSWERS_ICONS = [Triangle, Rhombus, Circle, Square]
@@ -33,7 +33,7 @@ export const Kbd = ({ children, className }: PropsWithChildren<{ className?: str
 
 export const Pill = ({ children, light, className }: PropsWithChildren<{ light?: boolean; className?: string }>) => (
   <span className={clsx(
-    "inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold whitespace-nowrap",
+    "chip gap-2 px-4 text-sm whitespace-nowrap",
     light ? "bg-white text-[#0c2233] shadow-[0_0_0_1px_#dfe7ee]" : "bg-white/12 text-white backdrop-blur-sm",
     className,
   )}>{children}</span>
@@ -110,11 +110,10 @@ export const AnswerTile = ({ index, children, hotkey, state = "normal", onClick,
     <Tag
       onClick={onClick}
       className={clsx(
-        "relative flex w-full items-center gap-5 rounded-2xl text-left font-bold text-white transition-[transform,opacity,filter,box-shadow] duration-200",
-        "shadow-[inset_0_-6px_0_rgba(0,0,0,.18)]",
+        "relative flex w-full items-center gap-5 rounded-2xl text-left font-bold text-white transition-opacity duration-200",
+        onClick ? "btn-chunky" : "shadow-[var(--chunk-shadow)]",
         ANSWER_BG[index % 4],
         big ? "min-h-[7.5rem] px-7 py-6 text-[clamp(1.25rem,1.6vw,2.1rem)]" : "min-h-[5.5rem] px-6 py-5 text-[clamp(1.1rem,1.35vw,1.6rem)]",
-        onClick && "cursor-pointer hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0.5",
         state === "dim" && "opacity-30 saturate-50",
         state === "correct" && "ring-[6px] ring-white",
         selected && "ring-[5px] ring-white ring-offset-4 ring-offset-transparent",

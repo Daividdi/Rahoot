@@ -256,7 +256,7 @@ const PlayerHomeCard = () => {
 
   // ── Loading shell ─────────────────────────────────────────
   if (storedName === null) {
-    return <div className="card-3d z-10 h-40 w-full max-w-sm rounded-2xl bg-white/60 animate-pulse" />
+    return <div className="card-pop z-10 h-40 w-full max-w-sm rounded-2xl bg-white/60 animate-pulse" />
   }
 
   // ── First-time user: LDAP login ───────────────────────────
@@ -284,7 +284,7 @@ const PlayerHomeCard = () => {
       )
     }
     return (
-      <div className="card-3d z-10 flex w-full max-w-sm flex-col gap-4 rounded-2xl bg-white p-6">
+      <div className="card-pop z-10 flex w-full max-w-sm flex-col gap-4 rounded-2xl bg-white p-6">
         <div>
           <h2 className="text-lg font-bold text-gray-800">Welcome!</h2>
           <p className="text-sm text-gray-400">Sign in with your network credentials.</p>

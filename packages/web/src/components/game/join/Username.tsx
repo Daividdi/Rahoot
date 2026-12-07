@@ -275,7 +275,7 @@ const Username = () => {
   if (step === "register") return null
 
   return (
-    <div className="card-3d z-10 flex w-full max-w-md flex-col gap-4 rounded-2xl bg-white p-6">
+    <div className="card-pop z-10 flex w-full max-w-md flex-col gap-4 rounded-2xl bg-white p-6">
       {/* Tab bar */}
       <div className="flex gap-1 rounded-xl bg-gray-100 p-1">
         <button

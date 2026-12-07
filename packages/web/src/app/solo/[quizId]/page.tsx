@@ -1115,7 +1115,7 @@ function Shell({
     <section className="bg-gradient-angel flex min-h-screen w-full flex-col items-center justify-start px-3 py-4 sm:justify-center sm:py-8">
       <div
         className={clsx(
-          "card-3d z-10 flex w-full flex-col gap-4 rounded-2xl bg-white p-4 sm:p-5",
+          "card-pop z-10 flex w-full flex-col gap-4 rounded-2xl bg-white p-4 sm:p-5",
           wide ? "max-w-2xl" : "max-w-lg",
         )}
       >

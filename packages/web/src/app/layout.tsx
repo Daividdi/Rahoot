@@ -1,3 +1,4 @@
+import AnimationProvider from "@rahoot/web/components/AnimationProvider"
 import ThemeProvider from "@rahoot/web/components/ThemeProvider"
 import Toaster from "@rahoot/web/components/Toaster"
 import { SocketProvider } from "@rahoot/web/contexts/socketProvider"
@@ -24,9 +25,11 @@ const RootLayout = ({ children }: PropsWithChildren) => (
   <html lang="en" className={montserrat.variable} suppressHydrationWarning={true}>
     <body className="bg-secondary font-sans antialiased">
       <SocketProvider>
-        <ThemeProvider />
-        <main className="text-base-[8px] flex flex-col">{children}</main>
-        <Toaster />
+        <AnimationProvider>
+          <ThemeProvider />
+          <main className="flex flex-col">{children}</main>
+          <Toaster />
+        </AnimationProvider>
       </SocketProvider>
     </body>
   </html>
