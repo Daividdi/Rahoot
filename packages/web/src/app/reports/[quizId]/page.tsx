@@ -1,5 +1,6 @@
 "use client"
 
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { useParams, useRouter, useSearchParams} from "next/navigation"
 import { useEffect, useState } from "react"
 import toast from "react-hot-toast"
@@ -241,24 +242,39 @@ export default function ReportDashboard() {
 
   if (authError) {
     return (
-      <div className="bg-gradient-angel min-h-screen flex flex-col items-center justify-center gap-4 px-4 text-center">
-        <div className="text-2xl font-semibold text-white/90">Manager access required</div>
-        <p className="max-w-md text-sm text-white/65">Sign in with the Rahoot manager password to view all Solo Mode results.</p>
-        <a
-          href={`/manager?soloQuiz=${encodeURIComponent(String(params.quizId || ""))}`}
-          className="rounded-lg bg-white px-6 py-2 text-sm font-semibold text-primary hover:bg-white/90"
+      <div className="bg-gradient-angel grid min-h-screen place-items-center px-4">
+        <StatusPanel
+          kind="error"
+          tone="dark"
+          emoji="🔑"
+          headingAs="h1"
+          title="Manager access required"
+          description="Sign in with the Rahoot manager password to view all Solo Mode results."
+          className="max-w-lg"
         >
-          Open manager access
-        </a>
+          <a
+            href={`/manager?soloQuiz=${encodeURIComponent(String(params.quizId || ""))}`}
+            className="btn-chunky inline-block bg-accent px-6 py-3 text-sm font-bold text-ink"
+          >
+            Open manager access
+          </a>
+        </StatusPanel>
       </div>
     )
   }
 
   if (loading || !quiz) {
     return (
-      <div className="bg-gradient-angel min-h-screen flex flex-col items-center justify-center gap-4">
-        <div className="text-2xl font-semibold text-white/80 animate-pulse">{loading ? "Loading Report..." : "Report Not Found"}</div>
-        <button onClick={handleBack} className="btn-chunky rounded-lg bg-white/15 px-6 py-2 text-sm font-semibold text-white hover:bg-white/25">Back</button>
+      <div className="bg-gradient-angel grid min-h-screen place-items-center px-4">
+        <StatusPanel
+          kind={loading ? "loading" : "error"}
+          tone="dark"
+          headingAs="h1"
+          title={loading ? "Loading report…" : "Report not found"}
+          description={loading ? undefined : "Check the quiz link or choose a different report."}
+        >
+          <button onClick={handleBack} className="btn-chunky bg-white/15 px-6 py-3 text-sm font-bold text-white">Back</button>
+        </StatusPanel>
       </div>
     )
   }

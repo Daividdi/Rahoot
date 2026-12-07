@@ -1,5 +1,6 @@
 "use client"
 
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
@@ -246,7 +247,7 @@ function ResultsPanel({
           {tab === "answers" && (
             <div className="flex flex-col gap-2 pt-1">
               {myAnswers.length === 0 ? (
-                <p className="text-center text-gray-500 py-8 text-sm">No answers recorded yet.</p>
+                <StatusPanel compact tone="dark" title="No answers recorded yet" />
               ) : myAnswers.map((a, i) => (
                 <div key={i} className={clsx("rounded-xl p-3 border",
                   a.isCorrect ? "bg-green-900/30 border-green-700/40" :
@@ -282,12 +283,9 @@ function ResultsPanel({
           {tab === "monthly" && (
             <div className="flex flex-col gap-1 pt-1">
               {lbLoading ? (
-                <div className="flex flex-col items-center gap-3 py-10">
-                  <div className="h-8 w-8 rounded-full border-4 border-primary border-t-transparent animate-spin" />
-                  <p className="text-xs text-gray-500">Loading monthly ranking…</p>
-                </div>
+                <StatusPanel compact kind="loading" tone="dark" title="Loading monthly ranking…" />
               ) : leaderboard.length === 0 ? (
-                <p className="text-center text-gray-500 py-8 text-sm">No players match these filters.</p>
+                <StatusPanel compact tone="dark" title="No players match these filters" description="Try lowering the minimum games." />
               ) : (
                 <>
                   <p className="text-[10px] text-gray-500 text-center pb-1">

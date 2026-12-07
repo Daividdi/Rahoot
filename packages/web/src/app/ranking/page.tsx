@@ -1,5 +1,6 @@
 "use client"
 
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import Button from "@rahoot/web/components/Button"
 import TierBadge from "@rahoot/web/components/profile/TierBadge"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -82,9 +83,13 @@ function medalFor(rank: number): string {
 function LeaderTable({ rows, period }: { rows: LeaderRow[]; period: string }) {
   if (!rows.length) {
     return (
-      <div className="rounded-2xl bg-white/5 px-6 py-8 text-center text-white/60">
-        No scores yet for {period}. Be the first!
-      </div>
+      <StatusPanel
+        compact
+        tone="dark"
+        emoji="🏁"
+        title={`No scores yet for ${period}`}
+        description="Play a live quiz to give the leaderboard its first score."
+      />
     )
   }
   return (
@@ -225,15 +230,11 @@ export default function RankingPage() {
         </header>
 
         {error && (
-          <div className="rounded-2xl bg-red-500/20 px-4 py-3 text-sm text-red-100 ring-1 ring-red-400/40">
-            {error}
-          </div>
+          <StatusPanel kind="error" tone="dark" title={error} description="Refresh the page to try again." />
         )}
 
         {!data && !error && (
-          <div className="rounded-2xl bg-white/5 px-6 py-10 text-center text-white/60">
-            Loading…
-          </div>
+          <StatusPanel kind="loading" tone="dark" title="Loading the ranking…" />
         )}
 
         {data && (

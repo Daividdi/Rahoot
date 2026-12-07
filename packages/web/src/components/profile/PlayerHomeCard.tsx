@@ -1,4 +1,5 @@
 "use client"
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 import { STATUS } from "@rahoot/common/types/game/status"
 
@@ -258,7 +259,7 @@ const PlayerHomeCard = () => {
 
   // ── Loading shell ─────────────────────────────────────────
   if (storedName === null) {
-    return <div className="card-pop z-10 h-40 w-full max-w-sm rounded-2xl bg-white/60 animate-pulse" />
+    return <StatusPanel compact kind="loading" title="Getting your desk ready…" className="w-full max-w-sm" />
   }
 
   // ── First-time user: LDAP login ───────────────────────────

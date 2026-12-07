@@ -438,45 +438,6 @@ html[data-theme="night"] .bg-gradient-angel {
 
 body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 
-/* ── Auth loading animations ───────────────────────────────────────────────── */
-@keyframes auth-spin-cw {
-  to { transform: rotate(360deg); }
-}
-@keyframes auth-spin-ccw {
-  to { transform: rotate(-360deg); }
-}
-@keyframes auth-logo-float {
-  0%, 100% {
-    transform: translateY(0px);
-    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
-  }
-  50% {
-    transform: translateY(-9px);
-    filter: drop-shadow(0 16px 28px rgba(0,0,0,0.5));
-  }
-}
-@keyframes auth-glow-breathe {
-  0%, 100% { opacity: 0.35; transform: scale(1); }
-  50%       { opacity: 0.75; transform: scale(1.18); }
-}
-@keyframes auth-label-pulse {
-  0%, 100% { opacity: 0.65; }
-  50%       { opacity: 1; }
-}
-.auth-spin-cw {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: auth-spin-cw 1.4s linear infinite;
-}
-.auth-spin-ccw {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: auth-spin-ccw 2s linear infinite;
-}
-.auth-logo-float { animation: auth-logo-float 3.2s ease-in-out infinite; }
-.auth-glow-breathe { animation: auth-glow-breathe 2.8s ease-in-out infinite; }
-.auth-label-pulse { animation: auth-label-pulse 2s ease-in-out infinite; }
-
 /* ── Avatar home card floating animation ───────────────────────────────────── */
 @keyframes avatar-home-float {
   0%, 100% { transform: translateY(0px) scale(1); filter: drop-shadow(0 14px 28px rgba(0,0,0,0.13)); }
@@ -526,8 +487,6 @@ body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; 
   to { transform: none; opacity: 1; }
 }
 .anim-rise { animation: rise-in .45s cubic-bezier(.2,.8,.3,1) both; }
-@keyframes bar-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-.anim-bar { transform-origin: bottom; animation: bar-grow .9s cubic-bezier(.2,.8,.3,1) both; }
 @keyframes pulse-ring {
   0% { box-shadow: 0 0 0 0 rgba(255, 214, 10, .55); }
   100% { box-shadow: 0 0 0 22px rgba(255, 214, 10, 0); }

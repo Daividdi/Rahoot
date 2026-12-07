@@ -1,5 +1,6 @@
 "use client"
 
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import Button from "@rahoot/web/components/Button"
 import Input from "@rahoot/web/components/Input"
 import FieldFeedback from "@rahoot/web/components/FieldFeedback"
@@ -543,7 +544,7 @@ export default function SoloGamePage() {
   if (stage === "loading" || !isConnected) {
     return (
       <Shell>
-        <div className="py-8 text-center text-sm text-gray-400">Loading…</div>
+        <StatusPanel kind="loading" title="Setting up your quiz…" />
       </Shell>
     )
   }
@@ -576,30 +577,19 @@ export default function SoloGamePage() {
 
     return (
       <Shell>
-        <div className="flex flex-col gap-3">
-          <div>
-            <p className="text-primary text-[10px] font-bold tracking-widest uppercase">
-              Solo Mode
-            </p>
-            <h2 className="text-lg font-bold text-gray-800">{title}</h2>
-          </div>
+        <StatusPanel kind="error" headingAs="h2" title={title} description={detail}>
           {reason === "no_attempts_left" &&
             typeof used === "number" &&
             typeof max === "number" && (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="mb-3 grid w-full grid-cols-2 gap-2">
                 <Stat label="Attempts used" value={`${used}/${max}`} />
                 <Stat label="Remaining" value="0" />
               </div>
             )}
-          <p className="text-[11px] text-gray-500">{detail}</p>
-          <Button
-            onClick={() => {
-              window.location.href = "/"
-            }}
-          >
+          <Button onClick={() => { window.location.href = "/" }}>
             Back to home
           </Button>
-        </div>
+        </StatusPanel>
       </Shell>
     )
   }

@@ -1,5 +1,6 @@
 "use client"
 
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import AppHeader from "@rahoot/web/components/AppHeader"
 import { setTheme, getTheme, THEMES } from "@rahoot/web/components/ThemeProvider"
 import Button from "@rahoot/web/components/Button"
@@ -286,12 +287,17 @@ export default function AvatarPickerPage() {
 
   if (!realName) {
     return (
-      <section className="min-h-screen w-full bg-gradient-angel px-4 py-10 text-white">
-        <div className="mx-auto max-w-xl rounded-2xl bg-white/10 p-6 ring-1 ring-white/20 backdrop-blur">
-          <h1 className="text-2xl font-bold">Avatar</h1>
-          <p className="mt-2 text-white/80">Register your name on the home screen before choosing an avatar.</p>
-          <div className="mt-4"><Button onClick={() => router.push("/")}>Back</Button></div>
-        </div>
+      <section className="bg-gradient-angel grid min-h-screen w-full place-items-center px-4 py-10">
+        <StatusPanel
+          tone="dark"
+          emoji="🎭"
+          headingAs="h1"
+          title="Make it yours"
+          description="Sign in on the home screen to choose an avatar."
+          className="w-full max-w-lg"
+        >
+          <Button onClick={() => router.push("/")}>Back</Button>
+        </StatusPanel>
       </section>
     )
   }
@@ -363,9 +369,12 @@ export default function AvatarPickerPage() {
                 placeholder="Find your avatar…"
                 className="input-chunky mb-3 min-h-10 w-full border-white/30 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/75"
               />
-              {!catalog && <div className="py-10 text-center text-sm text-white/60">Loading…</div>}
+              {!catalog && <StatusPanel compact kind="loading" tone="dark" title="Finding your avatars…" />}
               {catalog && catalog.ok === false && (
-                <div className="py-10 text-center text-sm text-red-200">Catalog unavailable.</div>
+                <StatusPanel compact kind="error" tone="dark" title="The avatar catalog is unavailable" />
+              )}
+              {catalog?.ok && filtered.length === 0 && (
+                <StatusPanel compact tone="dark" title="No avatars match" description="Try a different search." />
               )}
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
                 {filtered.map(a => {
