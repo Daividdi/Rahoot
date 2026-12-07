@@ -165,8 +165,8 @@ const PlayerHomeCard = () => {
   // naquele instante, e tirar a pessoa da tela para isso e perder o contexto.
   const [review, setReview] = useState<any>(null)
   const [reviewLoading, setReviewLoading] = useState<string | null>(null)
-  const [pinMode, setPinMode] = useState(false)
-  const [pin, setPin] = useState("")
+  const [pin, setPin] = useState(() => (searchParams.get("pin") ?? "").replace(/\D/gu, "").slice(0, 6))
+  const [pinError, setPinError] = useState("")
   const [expanded, setExpanded] = useState(false)  // show recent games
 
   const [avatarUrl, setAvatarUrl] = useState("")
@@ -236,9 +236,16 @@ const PlayerHomeCard = () => {
     return () => { (socket as any).off("player:profile", handler) }
   }, [socket])
 
+  useEvent("game:errorMessage", setPinError)
+
   const handleJoin = useCallback(() => {
     const code = pin.trim()
-    if (!code) return
+
+    if (!code) {
+      return
+    }
+
+    setPinError("")
     socket?.emit("player:join", code)
   }, [pin, socket])
 
@@ -368,7 +375,7 @@ const PlayerHomeCard = () => {
         />
         {/* Not you? overlay */}
         <button
-          onClick={() => { pendingRoomRef.current = null; clearStoredName(); setStoredName(""); setProfile(null); setLdapUser(""); setLdapPass(""); setAuthError(""); setKeepLoggedIn(false) }}
+          onClick={() => { pendingRoomRef.current = null; clearStoredName(); setStoredName(""); setProfile(null); setLdapUser(""); setLdapPass(""); setAuthError(""); setKeepLoggedIn(false); setPin(""); setPinError("") }}
           className="absolute right-3 top-3 rounded-full bg-white/75 px-3.5 py-2 text-sm font-semibold text-gray-400 shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-primary"
           title="Switch user"
         >
@@ -441,52 +448,46 @@ const PlayerHomeCard = () => {
           <BadgeShelf earned={profile.badges} catalog={profile.catalog} />
         )}
 
-        {/* Action: Enter PIN */}
-        {!pinMode ? (
-          <div className="flex flex-col gap-2.5">
-            <Button onClick={() => setPinMode(true)}>
-              <span className="flex items-center justify-center gap-2">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <path d="M8 5v14l11-7z"/>
-                </svg>
-                Join a game
-              </span>
+        <form onSubmit={(event) => { event.preventDefault(); handleJoin() }}>
+          <div className="flex items-stretch gap-2">
+            <Input
+              aria-label="Game code"
+              aria-describedby="profile-pin-error"
+              aria-invalid={Boolean(pinError)}
+              value={pin}
+              onChange={(event) => {
+                setPin(event.target.value.replace(/\D/gu, ""))
+                setPinError("")
+              }}
+              placeholder="Game code"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={6}
+              enterKeyHint="go"
+              autoComplete="off"
+              className="h-14 min-w-0 flex-1 px-2 text-center text-2xl! font-black! tracking-[0.3em] tabular-nums aria-invalid:border-[#e21b3c]"
+            />
+            <Button type="submit" disabled={!pin} className="h-14 shrink-0 px-7 font-extrabold! disabled:opacity-50">
+              Join
             </Button>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={() => setExpanded(e => !e)}
-                className="btn-action flex items-center justify-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2.5 text-[12px] font-semibold text-gray-600 hover:bg-gray-200"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-                </svg>
-                {expanded ? "Hide history" : "History"}
-              </button>
-              <Link
-                href="/ranking"
-                className="btn-action flex items-center justify-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2.5 text-[12px] font-semibold text-gray-600 hover:bg-gray-200"
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M18 20V10M12 20V4M6 20v-6"/>
-                </svg>
-                Rankings
-              </Link>
-            </div>
           </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} onKeyDown={onEnter(handleJoin)} placeholder="Game code" autoFocus inputMode="numeric" pattern="[0-9]*" maxLength={6} enterKeyHint="go" autoComplete="off" className="text-center text-2xl! tracking-[0.3em] tabular-nums" />
-            <div className="flex gap-2">
-              <Button onClick={handleJoin} className="flex-1">Join</Button>
-              <button
-                onClick={() => { setPinMode(false); setPin("") }}
-                className="rounded-lg px-3 py-2 text-xs font-semibold text-gray-400 hover:text-primary"
-              >
-                Cancel
-              </button>
-            </div>
+          <div id="profile-pin-error" aria-live="polite" className="h-6 pt-0.5 text-[11px] leading-[11px] font-semibold text-[#b5102e]">
+            <span className="line-clamp-2">{pinError}</span>
           </div>
-        )}
+          <div className="flex h-6 items-center justify-center gap-6 text-xs font-bold text-[#5d7182]">
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((open) => !open)}
+              className="hover:text-[#007ab8] hover:underline"
+            >
+              {expanded ? "Hide history" : "History"}
+            </button>
+            <Link href="/ranking" className="hover:text-[#007ab8] hover:underline">
+              Rankings
+            </Link>
+          </div>
+        </form>
 
         {/* Expanded recent games */}
         {expanded && profile && profile.recentSessions.length > 0 && (
@@ -576,7 +577,7 @@ const PlayerHomeCard = () => {
           </div>
         )}
         {expanded && profile && profile.recentSessions.length === 0 && (
-          <p className="text-center text-xs text-gray-400">Nenhum jogo ainda.</p>
+          <p className="text-center text-xs text-gray-400">No games yet.</p>
         )}
 
       </div>
@@ -617,6 +618,7 @@ function BadgeShelf({ earned, catalog }: { earned: BadgeEarned[]; catalog: Badge
       <div className="grid grid-cols-4 gap-2">
         {visible.map(b => {
           const unlocked = earnedIds.has(b.id)
+
           return (
             <div
               key={b.id}
