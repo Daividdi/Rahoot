@@ -23,6 +23,13 @@ const Room = () => {
     }
   }
 
+  useEvent("game:errorMessage", () => {
+    requestAnimationFrame(() => {
+      const field = document.getElementById("room-pin") as HTMLInputElement | null
+      field?.focus(); field?.select()
+    })
+  })
+
   useEvent("game:successRoom", (gameId) => {
     join(gameId)
   })
@@ -45,6 +52,8 @@ const Room = () => {
         <p className="text-sm text-gray-400">Enter the PIN code to play</p>
       </div>
       <Input
+        id="room-pin"
+        onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => setInvitation(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder="Game PIN"

@@ -171,10 +171,17 @@ class Game {
     this.io.to(target).emit("game:status", statusData)
   }
 
-  join(socket: Socket, username: string, deviceInfo?: any, realName?: string, avatarUrl?: string) {
-    const isAlreadyConnected = this.players.find(
+  join(socket: Socket, username: string, deviceInfo?: any, realName?: string, avatarUrl?: string, account = "") {
+    const acct = account.trim().toLowerCase()
+    let isAlreadyConnected = this.players.find(
       (p) => p.clientId === socket.handshake.auth.clientId,
     )
+    // The same signed-in network account from another browser or PC takes its
+    // place over (newest wins) instead of showing the person twice.
+    if (!isAlreadyConnected && acct) {
+      isAlreadyConnected = this.players.find((p) => (p as any).account === acct)
+      if (isAlreadyConnected) isAlreadyConnected.clientId = socket.handshake.auth.clientId
+    }
 
     if (isAlreadyConnected) {
       // Same browser entering the code again (reload, second tab, locked phone):
@@ -182,6 +189,7 @@ class Game {
       this.takeOverPlayer(isAlreadyConnected, socket)
       if (avatarUrl) (isAlreadyConnected as any).avatarUrl = avatarUrl
       socket.emit("game:successJoin", this.gameId)
+      if (this.started) socket.emit("game:status", this.statusForReturningPlayer(socket.id))
       return
     }
 
@@ -205,14 +213,25 @@ class Game {
       points: 0,
       answers: [],
       deviceInfo: deviceInfo || null,
+      account: acct || undefined,
     }
 
-    this.players.push(playerData)
+    this.players.push(playerData as any)
 
     this.io.to(this.manager.id).emit("manager:newPlayer", playerData)
     this.io.to(this.gameId).emit("game:totalPlayers", this.players.length)
 
     socket.emit("game:successJoin", this.gameId)
+
+    // Someone who joins after the start lands on the current screen (the question
+    // with the time left, or a wait screen) instead of nothing.
+    if (this.started) {
+      const status = this.statusForReturningPlayer(socket.id)
+      socket.emit("game:status", status.name === STATUS.WAIT || status.name === STATUS.SELECT_ANSWER
+        ? status
+        : { name: STATUS.WAIT, data: { text: "You're in! Waiting for the next question" } })
+      console.log(`Player ${username} joined ${this.inviteCode} after the start`)
+    }
 
     if (this.mode === "team") {
       const teamCounts = this.getTeamCounts()
@@ -270,11 +289,12 @@ class Game {
     this.manager.id = socket.id
     this.manager.connected = true
 
+    // Before the start the host screen is the lobby: it has no WAIT screen, and
+    // sending WAIT left it blank with the PIN gone.
     const status = this.managerStatus ||
-      this.lastBroadcastStatus || {
-        name: STATUS.WAIT,
-        data: { text: "Waiting for players" },
-      }
+      (!this.started
+        ? { name: STATUS.SHOW_ROOM, data: { text: "Waiting for the players", inviteCode: this.inviteCode } }
+        : this.lastBroadcastStatus || { name: STATUS.WAIT, data: { text: "Waiting for players" } })
 
     socket.emit("manager:successReconnect", {
       gameId: this.gameId,

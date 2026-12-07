@@ -186,6 +186,14 @@ const PlayerHomeCard = () => {
     ;(socket as any).emit("player:getProfile", { realName: storedName })
   }, [socket, isConnected, storedName])
 
+  // After a wrong code the full field ignored new digits: select it so typing replaces it.
+  useEvent("game:errorMessage" as any, () => {
+    requestAnimationFrame(() => {
+      const field = document.getElementById("profile-pin") as HTMLInputElement | null
+      field?.focus(); field?.select()
+    })
+  })
+
   useEvent("game:successRoom" as any, (gId: string) => {
     const name = getStoredName()
     if (name) {
@@ -466,7 +474,7 @@ const PlayerHomeCard = () => {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <Input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} onKeyDown={onEnter(handleJoin)} placeholder="Game code" autoFocus inputMode="numeric" pattern="[0-9]*" maxLength={6} enterKeyHint="go" autoComplete="off" className="text-center text-2xl! tracking-[0.3em] tabular-nums" />
+            <Input id="profile-pin" onFocus={(e) => e.currentTarget.select()} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} onKeyDown={onEnter(handleJoin)} placeholder="Game code" autoFocus inputMode="numeric" pattern="[0-9]*" maxLength={6} enterKeyHint="go" autoComplete="off" className="text-center text-2xl! tracking-[0.3em] tabular-nums" />
             <div className="flex gap-2">
               <Button onClick={handleJoin} className="flex-1">Join</Button>
               <button
