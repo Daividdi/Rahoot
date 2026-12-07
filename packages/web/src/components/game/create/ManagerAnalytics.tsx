@@ -192,7 +192,18 @@ const SortableTH = ({ label, k, sort, onSort, cls, defaultDir = "desc" }: {
 export default function ManagerAnalytics({ quizzList, initialRegion = "all", onSelect, onListChange }: Props) {
   const router = useRouter()
   const reducedMotion = useReducedMotion()
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState(false)
+  // The manager's choice is remembered on this computer.
+  useEffect(() => {
+    try { if (localStorage.getItem("rahoot_manager_sidebar") === "collapsed") setSidebarCollapsedState(true) } catch {}
+  }, [])
+  const setSidebarCollapsed = (v: boolean | ((prev: boolean) => boolean)) => {
+    setSidebarCollapsedState(prev => {
+      const next = typeof v === "function" ? v(prev) : v
+      try { localStorage.setItem("rahoot_manager_sidebar", next ? "collapsed" : "open") } catch {}
+      return next
+    })
+  }
   const [greeting, setGreeting] = useState("Welcome, host")
 
   useEffect(() => {
@@ -992,7 +1003,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         <div className={styles.brandRow}>
           {sidebarCollapsed
             ? <span className={styles.collapsedMark} aria-label="Rahoot">R</span>
-            : <BrandLockup size="sm" tone="dark" />}
+            : <BrandLockup size="xs" tone="dark" />}
         </div>
         <LayoutGroup id="manager-sidebar">
           <nav aria-label="Manager areas" className="flex flex-1 flex-col gap-1 px-3">

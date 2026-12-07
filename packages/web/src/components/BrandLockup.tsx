@@ -2,12 +2,13 @@ import clsx from "clsx"
 import Image from "next/image"
 
 type Props = {
-  size?: "sm" | "md" | "lg"
+  size?: "xs" | "sm" | "md" | "lg"
   tone?: "dark" | "light"
   className?: string
 }
 
 const SIZES = {
+  xs: { logoHeight: 18, wordmarkSize: 14 },
   sm: { logoHeight: 24, wordmarkSize: 18 },
   md: { logoHeight: 28, wordmarkSize: 22 },
   lg: { logoHeight: 36, wordmarkSize: 28 },

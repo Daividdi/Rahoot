@@ -4,6 +4,7 @@ import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
+import PodiumConfetti from "@rahoot/web/components/game/PodiumConfetti"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import {
@@ -508,26 +509,36 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         const myPts = me?.points ?? (fromTop >= 0 ? top[fromTop].points : player?.points ?? 0)
         const answers: any[] = me?.answers || []
         const right = answers.filter(a => a.isCorrect === true).length
-        const celebration = place === 1 ? "Top of the board!"
-          : place === 2 ? "Silver looks good on you!"
-          : place === 3 ? "Bronze and beaming!"
-          : answers.length > 0 && right === answers.length ? "Every answer right!"
-          : "Quiz complete!"
+        const tier = place === 1 ? "gold" : place === 2 ? "silver" : place === 3 ? "bronze" : "none"
+        const celebration = place === 1 ? "Champion! 🏆"
+          : place === 2 ? "Silver medal, so close to the top! 🥈"
+          : place === 3 ? "Bronze! You made the podium 🥉"
+          : answers.length > 0 && right === answers.length ? "Every answer right! 🎯"
+          : place !== null && place <= 10 ? "Top 10, nice run! 💪"
+          : "Quiz complete, see you next round! 🙌"
         const none = (a: any) => a.selectedAnswer === "Não respondeu" || a.selectedAnswer === "Not answered" || a.selectedAnswer === -1
         return (
           <motion.section
             initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
+            data-celebration={tier}
             className="desk-bg absolute inset-0 z-[120] flex flex-col overflow-y-auto px-[4vw] pt-6 pb-28 text-[#0c2233]"
           >
+            {tier !== "none" && <PodiumConfetti tier={tier} />}
             <header className="flex items-center justify-between">
               <BrandLockup />
               <span className="rounded-full bg-white px-4 py-1.5 text-sm font-bold shadow-[0_0_0_1px_#dfe7ee]">{subject} · final</span>
             </header>
             <div className="mt-6 flex flex-1 items-stretch gap-[2.4vw]">
               <div className="card-pop relative isolate flex flex-1 flex-col items-center justify-center overflow-hidden bg-white p-8 text-center">
-                <CelebrationBurst size={1.5} />
+                {tier !== "none" && <CelebrationBurst size={1.5} />}
                 {place !== null && place <= 3 && (
-                  <span aria-hidden="true" className="mb-3 text-4xl leading-none">{["👑", "🥈", "🥉"][place - 1]}</span>
+                  <motion.span aria-hidden="true" className="mb-3 leading-none"
+                    style={{ fontSize: place === 1 ? 72 : 56 }}
+                    initial={reducedMotion ? false : { scale: 0, rotate: -25, y: -40 }}
+                    animate={{ scale: 1, rotate: 0, y: 0 }}
+                    transition={{ type: "spring", stiffness: 260, damping: 12, delay: 0.2 }}>
+                    {["👑", "🥈", "🥉"][place - 1]}
+                  </motion.span>
                 )}
                 <p className="text-sm font-extrabold tracking-[.25em] text-[#5d7182]">YOUR PLACE</p>
                 <p className="text-[clamp(5rem,9vw,10rem)] leading-none font-black text-[#005f8a]">{place ? `${place}${place % 10 === 1 && place !== 11 ? "st" : place % 10 === 2 && place !== 12 ? "nd" : place % 10 === 3 && place !== 13 ? "rd" : "th"}` : "–"}</p>

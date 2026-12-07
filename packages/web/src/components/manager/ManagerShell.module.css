@@ -10,7 +10,7 @@
   position: relative;
   z-index: 10;
   display: flex;
-  width: 296px;
+  width: 220px;
   flex: none;
   flex-direction: column;
   border-right: 1px solid #234f66;
@@ -20,14 +20,14 @@
 }
 
 .sidebar[data-collapsed="true"] {
-  width: 76px;
+  width: 68px;
 }
 
 .brandRow {
   display: flex;
-  min-height: 78px;
+  min-height: 60px;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 14px;
   overflow: hidden;
 }
 
@@ -54,13 +54,13 @@
   isolation: isolate;
   display: flex;
   width: 100%;
-  min-height: 56px;
+  min-height: 38px;
   align-items: center;
-  gap: 13px;
-  padding: 6px 10px;
-  border-radius: 16px;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: 12px;
   color: #edfbff;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 750;
   text-align: left;
   white-space: nowrap;
@@ -87,11 +87,11 @@
 .navIcon {
   position: relative;
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   flex: none;
   place-items: center;
-  border-radius: 11px;
+  border-radius: 9px;
   background: rgb(255 255 255 / 13%);
 }
 
