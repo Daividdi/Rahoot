@@ -3,6 +3,7 @@
 import { QuizzWithId } from "@rahoot/common/types/game"
 import Button from "@rahoot/web/components/Button"
 import FieldFeedback from "@rahoot/web/components/FieldFeedback"
+import NotoEmoji from "@rahoot/web/components/NotoEmoji"
 import clsx from "clsx"
 import React, { useState, useEffect, useRef, useCallback } from "react"
 import toast from "react-hot-toast"
@@ -421,6 +422,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
   }
 
   const handleSelect = (id: string) => () => setSelected(selected === id ? null : id)
+  const selectedQuiz: any = (localList as any[]).find((q: any) => q.id === selected) || null
   const handleSubmit = () => {
     if (!selected) return toast.error("Please select a quiz.")
     anySocket?.emit("manager:updateLastPlayed", selected)
@@ -954,40 +956,33 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
       </div>
 
       </div>{/* end scrollable */}
-      {/* Mode picker — always visible, outside scroll area */}
-      <div className="shrink-0 px-5 pb-4 pt-3 bg-[#f5f8fb] border-t border-[#dfe7ee] shadow-[0_-2px_12px_rgba(12,34,51,0.06)]">
-        {!selected && (
-          <p className="mb-2 text-center text-xs font-medium text-gray-400">&#9650; Select a quiz above to start playing</p>
-        )}
-        <div className={"grid gap-3 sm:grid-cols-3" + (!selected ? " pointer-events-none opacity-50" : "")}>
-            {/* Classic */}
-            <div className="flex flex-col rounded-xl border-2 border-accent bg-white overflow-hidden shadow-sm">
-              <div className="bg-accent/8 px-4 py-3 border-b border-accent/15 flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/15 text-base">🏆</div>
-                <span className="text-sm font-bold text-gray-800">Classic</span>
-              </div>
-              <div className="p-4 flex flex-col flex-1">
-                <p className="text-[11px] text-gray-500 leading-snug flex-1">Live multiplayer with a PIN. Players join in real-time; podium at the end.</p>
-                <Button onClick={handleSubmit} className="mt-3 py-2 text-sm">Start live session</Button>
-              </div>
+      {/* Mode picker: always visible, outside the scroll area */}
+      <div className="relative shrink-0 border-t border-[#dfe7ee] bg-gradient-to-b from-[#f5f8fb] to-white px-6 pt-4 pb-5 shadow-[0_-6px_24px_rgba(12,34,51,0.06)]">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-[15px] font-extrabold text-[#0c2233]">
+            {selectedQuiz ? <>How do you want to play <span className="text-[#009edf]">{selectedQuiz.subject}</span>?</> : "How do you want to play?"}
+          </p>
+          {selectedQuiz && <span className="rounded-full bg-[#e6f5fc] px-3 py-1 text-xs font-bold text-[#005f8a]">{(selectedQuiz.questions || []).length} questions</span>}
+        </div>
+        <div className="relative">
+          <div className={clsx("grid gap-4 sm:grid-cols-3 transition-[filter,opacity] duration-300", !selected && "pointer-events-none opacity-80 blur-[2px] saturate-[.6]")} aria-hidden={!selected || undefined}>
+            <ModeCard emoji="🎉" title="Classic" tag="Live" accent="#009edf" tint="#e6f5fc"
+              text="Everyone joins with a PIN, answers on their PC and watches the podium on the TV.">
+              <button type="button" onClick={handleSubmit} className="btn-chunky w-full px-4 py-3 text-[15px] font-extrabold text-white" style={{ background: "#009edf" }}>Start live session</button>
+            </ModeCard>
+            <SoloCard selected={selected} selectedQuiz={selectedQuiz} />
+            <ModeCard emoji="⚡" title="Team vs Team" tag="Live" accent="#f07a1a" tint="#fff1e4"
+              text="Players pick Team A or B. Scores are balanced by team size, so uneven groups stay fair.">
+              <button type="button" onClick={() => selected && onSelect(selected, "team")} className="btn-chunky w-full px-4 py-3 text-[15px] font-extrabold text-white" style={{ background: "#f07a1a" }}>Start Team vs Team</button>
+            </ModeCard>
+          </div>
+          {!selected && (
+            <div className="pointer-events-none absolute inset-0 grid place-items-center">
+              <span className="flex items-center gap-2 rounded-full bg-[#0c2233] px-5 py-2.5 text-[15px] font-extrabold text-white shadow-[0_10px_30px_-8px_rgba(12,34,51,.55)]">
+                <NotoEmoji emoji="👀" size={24} /> Pick a quiz above first
+              </span>
             </div>
-
-            {/* Solo */}
-            <SoloCard selected={selected} selectedQuiz={localList.find((q: any) => q.id === selected) || null} />
-
-            {/* Team vs Team */}
-            <div className="flex flex-col rounded-xl border-2 border-orange-300 bg-white overflow-hidden shadow-sm">
-              <div className="bg-orange-50 px-4 py-3 border-b border-orange-200 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-base">⚔️</div>
-                  <span className="text-sm font-bold text-gray-800">Team vs Team</span>
-                </div>
-              </div>
-              <div className="p-4 flex flex-col flex-1">
-                <p className="text-[11px] text-gray-500 leading-snug flex-1">Players pick Team A or B. Scores balanced by team size — fairer with unequal groups.</p>
-                <Button onClick={() => selected && onSelect(selected, "team")} className="mt-3 py-2 text-sm bg-orange-500 hover:bg-orange-600">Start Team vs Team</Button>
-              </div>
-            </div>
+          )}
         </div>
       </div>
     </div>
@@ -1021,30 +1016,42 @@ function SoloCard({ selected, selectedQuiz }: { selected: string | null; selecte
     }
   }
   return (
-    <div className={"flex flex-col rounded-xl border-2 bg-white overflow-hidden shadow-sm " + (soloEnabled ? "border-primary/40" : "border-gray-200 opacity-55")}>
-      <div className={"px-4 py-3 border-b flex items-center justify-between gap-2 " + (soloEnabled ? "bg-primary/8 border-primary/15" : "bg-gray-50 border-gray-200")}>
-        <div className="flex items-center gap-2.5">
-          <div className={"flex h-8 w-8 items-center justify-center rounded-lg text-base " + (soloEnabled ? "bg-primary/15" : "bg-gray-100")}><svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
-          <span className="text-sm font-bold text-gray-800">Solo</span>
+    <ModeCard emoji="🧠" title="Solo" tag="Moodle" accent="#22b07d" tint="#e3f7ee" muted={!soloEnabled}
+      text="Each person plays alone at their own pace and gets their score and answer review. No podium.">
+      {soloEnabled ? (
+        <div className="flex w-full items-center gap-2">
+          <div className="min-w-0 flex-1 truncate rounded-xl border-2 border-[#dfe7ee] bg-[#f5f8fb] px-3 py-2.5 font-mono text-xs text-[#5d7182]" title={url}>{url}</div>
+          <button type="button" onClick={handleCopy}
+            className="btn-chunky shrink-0 px-4 py-2.5 text-sm font-extrabold text-white" style={{ background: copied ? "#138a5e" : "#22b07d" }}>
+            {copied ? "\u2713 Copied" : "Copy Moodle link"}
+          </button>
         </div>
-        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">Moodle</span>
+      ) : (
+        <p className="w-full rounded-xl bg-[#f5f8fb] px-3 py-3 text-center text-sm font-bold text-[#8aa0b0]">Solo is turned off for this quiz</p>
+      )}
+    </ModeCard>
+  )
+}
+
+function ModeCard({ emoji, title, tag, text, accent, tint, muted, children }: {
+  emoji: string; title: string; tag: string; text: string; accent: string; tint: string; muted?: boolean; children: React.ReactNode
+}) {
+  const [play, setPlay] = useState(0)
+  return (
+    <div onPointerEnter={() => setPlay(n => n + 1)}
+      className={clsx("group flex flex-col gap-3 rounded-[20px] border-2 bg-white p-4 shadow-[0_2px_0_#dfe7ee] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(12,34,51,.45)]", muted && "opacity-70")}
+      style={{ borderColor: `${accent}33` }}>
+      <div className="flex items-center gap-3">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl" style={{ background: tint }}>
+          <NotoEmoji emoji={emoji} size={30} play={play} hoverPlay={false} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[17px] leading-tight font-black text-[#0c2233]">{title}</p>
+          <span className="mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-extrabold tracking-wide uppercase" style={{ background: tint, color: accent }}>{tag}</span>
+        </div>
       </div>
-      <div className="p-4 flex flex-col flex-1">
-        <p className="text-[11px] text-gray-500 leading-snug flex-1">Individual play. Students answer on their own; final score + answer review (no podium).</p>
-        {soloEnabled ? (
-          <>
-            <div className="mt-2 truncate rounded-md bg-gray-50 px-2 py-1 text-[10px] font-mono text-gray-500" title={url}>{url}</div>
-            <button
-              onClick={handleCopy}
-              className={"mt-2 rounded-lg py-2 text-sm font-semibold transition " + (copied ? "bg-emerald-500 text-white" : "bg-primary text-white hover:brightness-110")}
-            >
-              {copied ? "\u2713 Copied" : "Copy Moodle link"}
-            </button>
-          </>
-        ) : (
-          <button disabled className="mt-3 rounded-lg bg-gray-100 py-2 text-sm font-semibold text-gray-400 cursor-not-allowed">Solo disabled for this quiz</button>
-        )}
-      </div>
+      <p className="flex-1 text-[13.5px] leading-snug font-medium text-[#5d7182]">{text}</p>
+      {children}
     </div>
   )
 }

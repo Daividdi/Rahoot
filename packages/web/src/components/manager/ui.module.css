@@ -264,12 +264,12 @@
 .chartLegend {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
   border-radius: var(--radius-pill, 999px);
   background: #eff6fa;
   color: #385568;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -299,4 +299,22 @@
 .chartSparkle {
   transform-box: fill-box;
   transform-origin: center;
+}
+
+.columnBar {
+  transform-origin: bottom center;
+  animation: columnGrow 560ms cubic-bezier(.2, .8, .3, 1.15) both;
+  box-shadow: inset 0 -3px 0 rgb(0 0 0 / 8%);
+}
+
+.rowBar {
+  transform-origin: left center;
+  animation: rowGrow 600ms cubic-bezier(.2, .8, .3, 1) both;
+}
+
+@keyframes columnGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes rowGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .columnBar, .rowBar { animation: none; }
 }

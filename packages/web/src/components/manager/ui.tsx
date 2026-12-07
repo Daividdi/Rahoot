@@ -1,3 +1,4 @@
+import NotoEmoji from "@rahoot/web/components/NotoEmoji"
 import clsx from "clsx"
 import { animate, motion, LayoutGroup, useMotionValue, useReducedMotion, useTransform } from "motion/react"
 import { useEffect, useId } from "react"
@@ -86,7 +87,7 @@ export function KpiCard({
           {delta.value > 0 ? "+" : ""}{delta.value}{delta.unit ?? ""} {delta.comparedWith}
         </span>
       )}
-      {points.length > 0 && (
+      {points.length > 1 && (
         <div className="mt-auto flex h-8 items-end gap-1 pt-1" aria-hidden="true">
           {points.map((point, index) => (
             <span
@@ -235,7 +236,7 @@ export function ManagerEmptyState({ emoji, title, detail }: { emoji: string; tit
         animate={{ scale: 1, rotate: 0 }}
         transition={managerSpring}
       >
-        {emoji}
+        <NotoEmoji emoji={emoji} size={40} />
       </motion.div>
       <p className="text-sm font-extrabold text-[#003f5c]">{title}</p>
       {detail && <p className="mt-1 text-xs leading-5 font-semibold text-[#496375]">{detail}</p>}

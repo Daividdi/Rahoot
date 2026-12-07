@@ -1,5 +1,6 @@
 "use client"
 
+import NotoEmoji from "@rahoot/web/components/NotoEmoji"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
 import clsx from "clsx"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -13,6 +14,7 @@ import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
 import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
 import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
 import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
+import managerUi from "@rahoot/web/components/manager/ui.module.css"
 import { APP_VERSION } from "@rahoot/web/version"
 
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
@@ -50,15 +52,15 @@ const TrendSparkline = ({ rows, label }: { rows?: any[]; label: string }) => {
   const last = Math.round(pts[pts.length - 1])
   const delta = last - Math.round(pts[0])
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-white border border-gray-100 px-3 py-2">
-      <svg width={W} height={H} className="shrink-0">
-        <path d={dPath} fill="none" stroke="#009edf" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={xy[xy.length - 1][0]} cy={xy[xy.length - 1][1]} r="3" fill="#009edf" />
+    <div className="flex items-center gap-4 rounded-2xl bg-[#f5f8fb] px-4 py-3">
+      <svg width={W} height={H} className="shrink-0 overflow-visible">
+        <path d={dPath} fill="none" stroke="#009edf" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={xy[xy.length - 1][0]} cy={xy[xy.length - 1][1]} r="4.5" fill="#fff" stroke="#009edf" strokeWidth="3" />
       </svg>
-      <div className="text-xs text-gray-500">
-        <span className="font-bold text-gray-700">{last}%</span> latest
-        <span className={clsx("ml-2 font-bold", delta >= 0 ? "text-green-600" : "text-red-500")}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}pp</span>
-        <span className="ml-1">vs first · {rows.length} {label}</span>
+      <div className="text-[13px] font-semibold text-[#5d7182]">
+        <span className="text-base font-black text-[#0c2233] tabular-nums">{last}%</span> latest
+        <span className={clsx("ml-2 rounded-full px-2 py-0.5 text-xs font-extrabold", delta >= 0 ? "bg-[#e3f7ee] text-[#138a5e]" : "bg-[#ffecea] text-[#d6503f]")}>{delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}pp</span>
+        <span className="ml-2">vs first · {rows.length} {label}</span>
       </div>
     </div>
   )
@@ -136,20 +138,20 @@ const GroupTag = ({ group }: { group: string }) => {
 const AccBadge = ({ v }: { v: number }) => <ProgressPill value={v} track={false} />
 
 const AccRing = ({ v, size = 56 }: { v: number; size?: number }) => {
-  const sw = size <= 36 ? 3 : size <= 48 ? 4 : 5
-  const r = (size - sw * 2) / 2
+  const sw = Math.max(5, Math.round(size * 0.13))
+  const r = (size - sw) / 2
   const circ = 2 * Math.PI * r
-  const filled = (v / 100) * circ
-  const color = v >= 65 ? "#22c55e" : v >= 50 ? "#009edf" : v >= 35 ? "#f59e0b" : "#ef4444"
-  const fontSize = size <= 36 ? "8px" : size <= 44 ? "9px" : size <= 54 ? "10px" : "11px"
+  const filled = Math.max(0, Math.min(1, v / 100)) * circ
+  const color = v >= 65 ? "#22b07d" : v >= 50 ? "#009edf" : v >= 35 ? "#f2a900" : "#ff6f5e"
+  const fontSize = Math.max(11, Math.round(size * 0.24))
   return (
     <div className="relative shrink-0 flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} style={{ transform: "rotate(-90deg)", position: "absolute" }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#f1f5f9" strokeWidth={sw} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={sw}
-          strokeDasharray={`${filled} ${circ - filled}`} strokeLinecap="butt" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef3f7" strokeWidth={sw} />
+        {filled > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={sw}
+          strokeDasharray={`${filled} ${circ}`} strokeLinecap="round" />}
       </svg>
-      <span className="font-bold leading-none" style={{ color, fontSize, letterSpacing: "-0.02em" }}>{v}%</span>
+      <span className="font-black leading-none tabular-nums text-[#0c2233]" style={{ fontSize, letterSpacing: "-0.03em" }}>{v}%</span>
     </div>
   )
 }
@@ -193,6 +195,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const router = useRouter()
   const reducedMotion = useReducedMotion()
   const [sidebarCollapsed, setSidebarCollapsedState] = useState(false)
+  const [navPlay, setNavPlay] = useState<Record<string, number>>({})
   // The manager's choice is remembered on this computer.
   useEffect(() => {
     try { if (localStorage.getItem("rahoot_manager_sidebar") === "collapsed") setSidebarCollapsedState(true) } catch {}
@@ -979,13 +982,13 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
   const ico = (d: React.ReactNode) => <svg width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
   const AREAS: { id: string; label: string; emoji: string; icon: React.ReactNode; views: { id: NavView; label: string }[] }[] = [
-    { id: "overview", label: "Overview", emoji: "✨", icon: ico(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></>),
+    { id: "overview", label: "Overview", emoji: "📊", icon: ico(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></>),
       views: [{ id: "overview", label: "Summary" }, { id: "activity", label: "Activity" }, { id: "participation", label: "Participation" }] },
     { id: "people", label: "People", emoji: "👋", icon: ico(<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>),
       views: [{ id: "players", label: "Top Players" }, { id: "leaderboard", label: "Leaderboard" }, { id: "combined", label: "All players" }, { id: "team", label: "Directory" }] },
     { id: "results", label: "Results", emoji: "🏆", icon: ico(<><path d="M18 20V10M12 20V4M6 20v-6"/></>),
       views: [{ id: "team_games", label: "Live games" }, { id: "solo", label: "Solo games" }] },
-    { id: "quizzes", label: "Quizzes", emoji: "⚡", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
+    { id: "quizzes", label: "Quizzes", emoji: "💡", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
       views: [{ id: "quizzes", label: "Library" }, { id: "question_bank", label: "Question bank" }] },
   ]
   const currentArea = AREAS.find(a => a.views.some(v => v.id === activeView)) || AREAS[0]
@@ -1003,7 +1006,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         <div className={styles.brandRow}>
           {sidebarCollapsed
             ? <span className={styles.collapsedMark} aria-label="Rahoot">R</span>
-            : <BrandLockup size="xs" tone="dark" />}
+            : <BrandLockup layout="stacked" tone="dark" />}
         </div>
         <LayoutGroup id="manager-sidebar">
           <nav aria-label="Manager areas" className="flex flex-1 flex-col gap-1 px-3">
@@ -1017,6 +1020,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   aria-current={on ? "page" : undefined}
                   aria-label={area.label}
                   className={styles.navButton}
+                  onPointerEnter={() => setNavPlay(p => ({ ...p, [area.id]: (p[area.id] || 0) + 1 }))}
+                  onFocus={() => setNavPlay(p => ({ ...p, [area.id]: (p[area.id] || 0) + 1 }))}
                 >
                   {on && <motion.span
                     aria-hidden="true"
@@ -1024,7 +1029,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     layoutId={reducedMotion ? undefined : "active-area"}
                     transition={{ type: "spring", stiffness: 470, damping: 33 }}
                   />}
-                  <span data-emoji={area.emoji} className={styles.navIcon} aria-hidden="true">{area.icon}</span>
+                  <span className={styles.navIcon} aria-hidden="true"><NotoEmoji emoji={area.emoji} size={22} play={navPlay[area.id] || 0} hoverPlay={false} /></span>
                   {sidebarCollapsed
                     ? <span className={styles.tip} aria-hidden="true">{area.label}</span>
                     : <span className="overflow-hidden">{area.label}</span>}
@@ -1237,18 +1242,18 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
             <div className="grid grid-cols-4 gap-4">
               <KpiCard label="Total Quizzes" value={metrics.total} count={{ value: metrics.total }}
-                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#e6f5fc]">🧩</span>}
+                icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-[#e6f5fc]"><NotoEmoji emoji="📚" size={26} /></span>}
                 detail={<>{metrics.questions} questions<br />{kpi.sessions} sessions played</>} />
               <KpiCard label="Participations" value={kpi.participations.toLocaleString()} count={{ value: kpi.participations, localized: true }}
-                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#e6f5fc]">👋</span>}
+                icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-[#e6f5fc]"><NotoEmoji emoji="👋" size={26} /></span>}
                 detail={<>{kpi.unique} unique players<br />{metrics.creators} content creators</>}
                 series={participationSeries} delta={trendDelta(participationSeries, trendLabels)} />
               <KpiCard label="Avg / Session" value={kpi.avgP} count={{ value: kpi.avgP, fractionDigits: 1 }}
-                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#fff0ae]">⚡</span>}
+                icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-[#fff0ae]"><NotoEmoji emoji="⚡" size={26} /></span>}
                 detail={<>Players per session<br />{metrics.avgD} min avg duration</>}
                 series={avgPlayersSeries} delta={trendDelta(avgPlayersSeries, trendLabels)} />
               <KpiCard label="Overall Accuracy" value={`${kpi.acc}%`} count={{ value: kpi.acc, suffix: "%" }}
-                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#fff0ae]">🎯</span>}
+                icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl bg-[#fff0ae]"><NotoEmoji emoji="🎯" size={26} /></span>}
                 detail={<>{kpi.acc >= 65 ? "Good" : kpi.acc >= 50 ? "Getting there" : "Needs work"}<br />Weighted across all answers</>}
                 series={accuracySeries} delta={trendDelta(accuracySeries, answeredPeriods.map(bar => bar.label), " pp")} />
             </div>
@@ -1263,71 +1268,68 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   {monthly.map(m => (
                     <div key={m.key}>
                       <div className="mb-2 flex items-center justify-between">
-                        <span className="text-sm text-gray-600">{m.label}</span>
-                        <span className={clsx("text-sm font-bold", m.acc >= 50 ? "text-[#007ab8]" : "text-[#e21b3c]")}>{m.acc}%</span>
+                        <span className="text-sm font-bold text-[#0c2233]">{m.label}</span>
+                        <span className={clsx("rounded-full px-2.5 py-0.5 text-[13px] font-extrabold tabular-nums", m.acc >= 50 ? "bg-[#e6f5fc] text-[#007ab8]" : "bg-[#ffecea] text-[#d6503f]")}>{m.acc}%</span>
                       </div>
                       <AccuracyBar value={m.acc} />
                     </div>
                   ))}
-                  {monthly.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
+                  {monthly.length === 0 && <ManagerEmptyState emoji="📊" title="No months yet" />}
                 </div>
               </ChartCard>
               <ChartCard title="Top creators">
                 <div className="flex flex-col gap-4">
                   {topCreators.map((c, i) => (
-                    <div key={c.name} className="flex items-start gap-3">
-                      <div className={clsx("flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white mt-0.5", rc[i] || "bg-gray-300")}>{i + 1}</div>
+                    <div key={c.name} className="flex items-center gap-3 rounded-2xl bg-[#f5f8fb] px-3 py-2.5">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-lg shadow-[0_0_0_1px_#e6edf3]">{["🥇", "🥈", "🥉"][i] ?? <span className="text-sm font-black text-[#5d7182]">{i + 1}</span>}</span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-gray-700 leading-tight">{c.name}</div>
-                        <div className="flex items-center gap-1.5 mt-1">
+                        <div className="truncate text-sm font-extrabold text-[#0c2233]">{c.name}</div>
+                        <div className="mt-0.5 flex items-center gap-1.5">
                           <Tag region={c.region}/>
-                          <span className="text-xs text-gray-400">{c.quizzes} quiz{c.quizzes !== 1 ? "zes" : ""}</span>
+                          <span className="text-xs font-semibold text-[#5d7182]">{c.quizzes} quiz{c.quizzes !== 1 ? "zes" : ""}</span>
                         </div>
                       </div>
                     </div>
                   ))}
-                  {topCreators.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
+                  {topCreators.length === 0 && <ManagerEmptyState emoji="💡" title="No creators yet" />}
                 </div>
               </ChartCard>
               <ChartCard title="Categories">
                 <div className="flex flex-col gap-4">
                   {categories.slice(0, 6).map(c => (
                     <div key={c.name}>
-                      <div className="mb-2 flex items-start justify-between gap-2">
-                        <span className="text-sm text-gray-600 leading-tight">{c.name}</span>
-                        <span className="text-xs text-gray-400 shrink-0 mt-0.5">{c.played}/{c.count}</span>
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#0c2233] leading-tight">{c.name}</span>
+                        <span className="shrink-0 rounded-full bg-[#f5f8fb] px-2 py-0.5 text-xs font-extrabold text-[#5d7182] tabular-nums">{c.played}/{c.count} played</span>
                       </div>
-                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
-                        <div className="h-full rounded-full bg-primary" style={{ width: `${c.count / maxCC * 100}%` }}/>
-                      </div>
+                      <AccuracyBar value={Math.round(c.count / maxCC * 100)} detail={`${c.count} quizzes`} />
                     </div>
                   ))}
-                  {categories.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
+                  {categories.length === 0 && <ManagerEmptyState emoji="📚" title="No categories yet" />}
                 </div>
               </ChartCard>
             </div>
 
             {/* By Region */}
             <div className="grid grid-cols-1 gap-4">
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <p className="mb-4 text-[10px] font-bold uppercase tracking-widest text-gray-400">By Region</p>
+              <ChartCard title="By region" description="Accuracy, quizzes and players per site.">
                 <div className="flex gap-4">
                   {(["BR","MY","CN"] as const).map(reg => {
                     const rs = regionStats[reg]
                     const acc = rs.t > 0 ? Math.round(rs.c / rs.t * 100) : 0
                     return (
-                      <div key={reg} className="flex items-center gap-4 rounded-xl border border-gray-100 py-4 px-5 flex-1">
-                        <AccRing v={acc} size={64}/>
+                      <div key={reg} className={clsx("flex flex-1 items-center gap-4 rounded-2xl px-5 py-4", rs.q > 0 ? "bg-[#f5f8fb]" : "bg-[#f5f8fb]/60")}>
+                        <AccRing v={acc} size={72}/>
                         <div>
                           <Tag region={reg}/>
-                          <div className="text-2xl font-bold text-gray-900 mt-1.5">{acc}%</div>
-                          <div className="text-xs text-gray-400 mt-1">{rs.q} quizzes · {rs.p} players</div>
+                          <div className="mt-1.5 text-sm font-extrabold text-[#0c2233] tabular-nums">{rs.q} {rs.q === 1 ? "quiz" : "quizzes"} · {rs.p} {rs.p === 1 ? "player" : "players"}</div>
+                          <div className="mt-0.5 text-xs font-semibold text-[#5d7182]">{rs.q > 0 ? (acc >= 65 ? "Doing great 🔥" : acc >= 50 ? "On track 👍" : "Room to grow 💪") : "No games yet"}</div>
                         </div>
                       </div>
                     )
                   })}
                 </div>
-              </div>
+              </ChartCard>
             </div>
 
             {/* Performance row — Accuracy Breakdown | Player Tiers | Group Performance */}
@@ -1335,61 +1337,58 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <AccuracyDonut correct={metrics.totalCorrect} total={metrics.totalAnswers} />
 
               {/* Panel B — Player Tiers */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <h3 className="mb-1 text-base font-semibold text-gray-800">Player Tiers</h3>
-                <p className="mb-4 text-sm text-gray-400">Accuracy distribution</p>
+              <ChartCard title="Player Tiers" description="How many players sit in each accuracy band.">
                 {(() => {
                   const tierData = [
-                    { label: "≥ 65%", count: playerTiers.green, color: "#22c55e" },
-                    { label: "50–64%", count: playerTiers.blue, color: "#009edf" },
-                    { label: "35–49%", count: playerTiers.amber, color: "#f59e0b" },
-                    { label: "< 35%", count: playerTiers.red, color: "#ef4444" },
+                    { label: "65%+", emoji: "🔥", count: playerTiers.green, color: "#22b07d", top: "#3fd19b" },
+                    { label: "50–64%", emoji: "😎", count: playerTiers.blue, color: "#009edf", top: "#4cc3f0" },
+                    { label: "35–49%", emoji: "💪", count: playerTiers.amber, color: "#f2a900", top: "#ffd060" },
+                    { label: "< 35%", emoji: "🤔", count: playerTiers.red, color: "#ff6f5e", top: "#ffa79c" },
                   ]
                   const maxTier = Math.max(...tierData.map(t => t.count), 1)
                   return (
-                    <div className="flex flex-col gap-3">
+                    <div className="flex flex-col gap-4 pt-1">
                       {tierData.map(t => (
-                        <div key={t.label} className="flex items-center gap-2">
-                          <span className="w-14 shrink-0 text-xs font-semibold text-gray-500">{t.label}</span>
-                          <div className="flex-1 h-2.5 rounded-full bg-gray-100 overflow-hidden">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${(t.count / maxTier) * 100}%`, background: t.color }}/>
+                        <div key={t.label} className="flex items-center gap-3">
+                          <NotoEmoji emoji={t.emoji} size={24} />
+                          <span className="w-16 shrink-0 text-[13px] font-bold text-[#0c2233] tabular-nums">{t.label}</span>
+                          <div className="h-4 flex-1 overflow-hidden rounded-full bg-[#eef3f7]">
+                            {t.count > 0 && <div className={clsx(managerUi.rowBar, "h-full rounded-full")} style={{ width: `${Math.max(8, (t.count / maxTier) * 100)}%`, background: `linear-gradient(90deg, ${t.color}, ${t.top})` }}/>}
                           </div>
-                          <span className="w-6 shrink-0 text-right text-xs font-bold text-gray-600">{t.count}</span>
+                          <span className="w-8 shrink-0 text-right text-[15px] font-black text-[#0c2233] tabular-nums">{t.count}</span>
                         </div>
                       ))}
                       {(playerTiers.green + playerTiers.blue + playerTiers.amber + playerTiers.red) === 0 && (
-                        <p className="text-sm text-gray-400 text-center py-4">No data yet</p>
+                        <ManagerEmptyState emoji="👀" title="No players yet" />
                       )}
                     </div>
                   )
                 })()}
-              </div>
+              </ChartCard>
 
               {/* Panel C — Group Performance */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <p className="mb-4 text-[10px] font-bold uppercase tracking-widest text-gray-400">Groups</p>
+              <ChartCard title="Groups" description="Accuracy per team group.">
                 <div className="grid grid-cols-3 gap-3">
                   {(["ATP","ATD","Others"] as const).map(g => {
                     const gs = groupStats[g] || { q: 0, p: 0, c: 0, t: 0 }
                     const acc = gs.t > 0 ? Math.round(gs.c / gs.t * 100) : 0
                     const col = GROUP_COLORS[g]
                     return (
-                      <div key={g} className="flex flex-col items-center gap-2 rounded-xl border border-gray-100 py-4 px-2">
-                        <AccRing v={acc} size={52}/>
-                        <span className={clsx("text-[10px] font-bold rounded px-1.5 py-0.5", col.bg, col.text)}>{g}</span>
-                        <div className="w-full px-1"><div className="h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className={clsx("h-full rounded-full", col.bar)} style={{ width: `${maxGQ > 0 ? (gs.q / maxGQ) * 100 : 0}%` }}/></div></div>
-                        <div className="text-[10px] text-gray-400">{gs.q} quizzes</div>
+                      <div key={g} className="flex flex-col items-center gap-2.5 rounded-2xl bg-[#f5f8fb] px-2 py-4">
+                        <AccRing v={acc} size={68}/>
+                        <span className={clsx("rounded-full px-2.5 py-0.5 text-xs font-extrabold", col.bg, col.text)}>{g}</span>
+                        <div className="text-xs font-bold text-[#5d7182] tabular-nums">{gs.q} {gs.q === 1 ? "quiz" : "quizzes"}</div>
                       </div>
                     )
                   })}
                 </div>
-              </div>
+              </ChartCard>
             </div>
 
             {/* Hardest Questions — full width */}
-            <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
+            <div className="card-pop rounded-[20px] bg-white p-6">
               <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Hardest Questions</p>
+                <h3 className="flex items-center gap-2 text-base font-extrabold text-[#0c2233]"><NotoEmoji emoji="🤔" size={22} /> Hardest questions</h3>
                 <div className="flex items-center gap-2">
                   <div className="flex rounded-lg overflow-hidden border border-gray-200">
                     {([[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]] as const).map(([d, label], i) => (
@@ -1790,7 +1789,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       { label: "Avg Accuracy", val: avgAcc, suffix: "%", icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
                     ].map(c => (
                       <KpiCard key={c.label} label={c.label} value={c.suffix ? `${c.val}${c.suffix}` : c.val} count={{ value: c.val, suffix: c.suffix }}
-                        icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
+                        icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl" style={{ background: c.icon === "#009edf" ? "#e6f5fc" : c.icon === "#22c55e" ? "#e3f7ee" : "#fff6cc" }}><NotoEmoji emoji={c.icon === "#009edf" ? "🎉" : c.icon === "#22c55e" ? "👋" : "🎯"} size={26} /></span>} />
                     ))}
                   </div>
 
@@ -1818,8 +1817,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                  title="Open this solo practice report"
                                  className="grid gap-3 items-center px-3 py-2 cursor-pointer" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                               <span className="text-sm font-medium text-primary truncate" title={q.quiz_title}>{q.quiz_title}</span>
-                              <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.unique_players}</span>
-                              <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.total_attempts}</span>
+                              <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{q.unique_players}</span>
+                              <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{q.total_attempts}</span>
                               <div className="flex items-center gap-2">
                                 <div className="flex-1"><AccuracyBar value={acc} /></div>
                                 <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
@@ -1835,7 +1834,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   {/* Player breakdown */}
                   <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
                     <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
-                      <h3 className="text-base font-semibold text-gray-800">By Player</h3>
+                      <h3 className="text-base font-extrabold text-[#0c2233]">By Player</h3>
                       <div className="flex items-center gap-2 flex-wrap">
                         <input
                           value={soloSearch}
@@ -1889,11 +1888,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                               <DataTableRow className="grid gap-3 items-center px-3 py-2 cursor-pointer"
                                 style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}
                                 onClick={() => { setSoloExpandedPlayer(isExp ? null : p.real_name); if (!isExp) fetchPlayerTrend(p.real_name) }}>
-                                <span className="text-sm font-semibold text-gray-700 truncate">{p.display_name || p.real_name}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">{p.quizzes_played}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">{p.total_attempts}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">{p.total_correct}</span>
-                                <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{p.best_points ?? 0}</span>
+                                <span className="flex min-w-0 items-center gap-2.5"><InitialsAvatar name={String(p.display_name || p.real_name)} /><span className="truncate text-sm font-bold text-[#0c2233]">{p.display_name || p.real_name}</span></span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">{p.quizzes_played}</span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">{p.total_attempts}</span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">{p.total_correct}</span>
+                                <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{p.best_points ?? 0}</span>
                                 <div className="flex items-center gap-2">
                                   <div className="flex-1"><AccuracyBar value={acc} /></div>
                                   <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
@@ -1973,7 +1972,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       { label: "Avg Accuracy", val: avgAcc, suffix: "%", icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
                     ].map(c => (
                       <KpiCard key={c.label} label={c.label} value={c.suffix ? `${c.val}${c.suffix}` : c.val} count={{ value: c.val, suffix: c.suffix }}
-                        icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
+                        icon={<span aria-hidden="true" className="grid size-10 place-items-center rounded-xl" style={{ background: c.icon === "#009edf" ? "#e6f5fc" : c.icon === "#22c55e" ? "#e3f7ee" : "#fff6cc" }}><NotoEmoji emoji={c.icon === "#009edf" ? "🎉" : c.icon === "#22c55e" ? "👋" : "🎯"} size={26} /></span>} />
                     ))}
                   </div>
 
@@ -1993,8 +1992,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           return (
                             <DataTableRow key={q.quiz_id} className="grid gap-3 items-center px-3 py-2" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                               <span className="text-sm font-medium text-gray-700 truncate" title={q.quiz_title}>{q.quiz_title}</span>
-                              <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.unique_players}</span>
-                              <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.total_sessions}</span>
+                              <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{q.unique_players}</span>
+                              <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{q.total_sessions}</span>
                               <div className="flex items-center gap-2">
                                 <div className="flex-1"><AccuracyBar value={acc} /></div>
                                 <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
@@ -2010,7 +2009,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   {/* Player breakdown */}
                   <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
                     <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
-                      <h3 className="text-base font-semibold text-gray-800">By Player</h3>
+                      <h3 className="text-base font-extrabold text-[#0c2233]">By Player</h3>
                       <div className="flex items-center gap-2 flex-wrap">
                         <input
                           value={teamSearch}
@@ -2048,11 +2047,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                               <DataTableRow className="grid gap-3 items-center px-3 py-2 cursor-pointer"
                                 style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}
                                 onClick={() => { setTeamExpandedPlayer(isExp ? null : p.real_name); if (!isExp) fetchPlayerTrend(p.real_name) }}>
-                                <span className="text-sm font-semibold text-gray-700 truncate">{p.display_name || p.real_name}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">{p.games_played}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">#{Math.round(p.avg_rank)}</span>
-                                <span className="text-sm text-gray-700 text-center tabular-nums">{p.total_correct}</span>
-                                <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{p.best_points ?? 0}</span>
+                                <span className="flex min-w-0 items-center gap-2.5"><InitialsAvatar name={String(p.display_name || p.real_name)} /><span className="truncate text-sm font-bold text-[#0c2233]">{p.display_name || p.real_name}</span></span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">{p.games_played}</span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">#{Math.round(p.avg_rank)}</span>
+                                <span className="text-sm font-semibold text-[#0c2233] text-center tabular-nums">{p.total_correct}</span>
+                                <span className="text-sm font-black text-[#0c2233] text-center tabular-nums">{p.best_points ?? 0}</span>
                                 <div className="flex items-center gap-2">
                                   <div className="flex-1"><AccuracyBar value={acc} /></div>
                                   <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
@@ -2156,7 +2155,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           return (
                             <DataTableRow key={r.real_name} className="grid gap-2 items-center px-3 py-2"
                               style={{ gridTemplateColumns: "1fr repeat(2, 130px) repeat(2, 80px)" }}>
-                              <span className="text-sm font-semibold text-gray-700 truncate">{r.name}</span>
+                              <span className="flex min-w-0 items-center gap-2.5"><InitialsAvatar name={String(r.name)} /><span className="truncate text-sm font-bold text-[#0c2233]">{r.name}</span></span>
                               <div className="flex items-center gap-2">
                                 {r.team_games > 0 ? (<>
                                   <div className="flex-1"><AccuracyBar value={ta} /></div>

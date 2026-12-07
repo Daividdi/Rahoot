@@ -1,6 +1,7 @@
-import { motion, useReducedMotion } from "motion/react"
+import clsx from "clsx"
 import { useId, useState } from "react"
-import type { KeyboardEvent, ReactNode } from "react"
+import type { ReactNode } from "react"
+import NotoEmoji from "@rahoot/web/components/NotoEmoji"
 import { ChartCard, ManagerEmptyState } from "./ui"
 import styles from "./ui.module.css"
 
@@ -87,31 +88,29 @@ return { bars, subtitle: `Weekly breakdown · ${periodLabel}` }
 return { bars, subtitle: `Monthly activity · ${bars.length} month${bars.length !== 1 ? "s" : ""}` }
 }
 
-function usePlotTooltip() {
-  const [hovered, setHovered] = useState<string | null>(null)
-  const [focused, setFocused] = useState<string | null>(null)
-  return {
-    active: hovered ?? focused,
-    handlers: (label: string) => ({
-      onPointerEnter: () => setHovered(label),
-      onPointerLeave: () => setHovered(null),
-      onFocus: () => setFocused(label),
-      onBlur: () => setFocused(null),
-      onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
-        if (event.key === "Escape") {
-          setFocused(null)
-          setHovered(null)
-        }
-      },
-    }),
-  }
+
+// Modern chart kit: HTML layout (fonts never shrink with the plot), bars capped
+// at 56px and centred, a soft palette, value pills, and a summary instead of a
+// lone giant bar when there is only one period.
+export const CHART = {
+  correct: "#22b07d",
+  correctTop: "#3fd19b",
+  wrong: "#ff8a7a",
+  wrongTop: "#ffb1a6",
+  brand: "#009edf",
+  brandTop: "#4cc3f0",
+  accuracy: "#ffd60a",
+  retention: "#22b07d",
+  ink: "#0c2233",
+  muted: "#5d7182",
+  grid: "#e6edf3",
 }
 
 function ChartLegend({ emoji, color, children }: { emoji: string; color: string; children: ReactNode }) {
   return (
     <span className={styles.chartLegend}>
-      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: color }} />
-      <span aria-hidden="true">{emoji}</span>
+      <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />
+      <NotoEmoji emoji={emoji} size={16} />
       {children}
     </span>
   )
@@ -127,63 +126,130 @@ function ChartTooltip({ id, x, title, children }: { id: string; x: number; title
   )
 }
 
-function PeakSparkle({ x, y }: { x: number; y: number }) {
-  const reducedMotion = useReducedMotion()
+function niceMax(value: number) {
+  if (value <= 4) return 4
+  const step = Math.pow(10, Math.floor(Math.log10(value)))
+  const n = value / step
+  const nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10
+  return nice * step
+}
+
+type Segment = { value: number; color: string; top: string; label: string }
+type Column = { key: string; label: string; aria: string; segments: Segment[]; pill?: string; line?: number | null; tooltip: ReactNode }
+
+function ColumnPlot({ columns, lineColor, lineLabel, height = 240 }: {
+  columns: Column[]; lineColor: string; lineLabel: string; height?: number
+}) {
+  const tooltipId = useId()
+  const [active, setActive] = useState<number | null>(null)
+  const totals = columns.map(c => c.segments.reduce((sum, seg) => sum + seg.value, 0))
+  const max = niceMax(Math.max(...totals, 1))
+  const ticks = [0, .25, .5, .75, 1].map(f => Math.round(max * f * 10) / 10)
+  const linePoints = columns.flatMap((c, i) => typeof c.line === "number" ? [{ i, v: c.line }] : [])
+  const xPct = (i: number) => ((i + .5) / columns.length) * 100
+
   return (
-    <g transform={`translate(${x} ${y})`} aria-hidden="true">
-      <motion.path
-        d="M0-5 1.4-1.4 5 0 1.4 1.4 0 5-1.4 1.4-5 0-1.4-1.4Z"
-        fill="#ffd60a" stroke="#815a00" strokeWidth=".65"
-        className={styles.chartSparkle}
-        initial={reducedMotion ? false : { scale: .4, rotate: -35 }}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={{ type: "spring", stiffness: 370, damping: 16 }}
-      />
-    </g>
+    <div className="relative flex gap-3 pt-7">
+      <div className="flex w-8 shrink-0 flex-col-reverse justify-between pb-7 text-right text-xs font-semibold text-[#8aa0b0] tabular-nums" style={{ height }}>
+        {ticks.map(t => <span key={t} className="-translate-y-1/2 leading-none">{t}</span>)}
+      </div>
+      <div className="relative min-w-0 flex-1">
+        <div className="absolute inset-x-0 top-0" style={{ height: height - 28 }} aria-hidden="true">
+          {ticks.map((t, i) => (
+            <div key={t} className="absolute inset-x-0 border-t" style={{ bottom: `${(i / (ticks.length - 1)) * 100}%`, borderColor: CHART.grid, borderStyle: i === 0 ? "solid" : "dashed" }} />
+          ))}
+        </div>
+        <div className="relative flex" style={{ height }} role="group" aria-label={lineLabel}>
+          {columns.map((c, i) => {
+            const total = totals[i]
+            const pct = (total / max) * 100
+            return (
+              <div key={c.key} tabIndex={0} role="img" aria-label={c.aria}
+                aria-describedby={active === i ? tooltipId : undefined}
+                onPointerEnter={() => setActive(i)} onPointerLeave={() => setActive(null)}
+                onFocus={() => setActive(i)} onBlur={() => setActive(null)}
+                className="group relative flex min-w-0 flex-1 flex-col items-center outline-none">
+                <div className="relative flex w-full flex-1 items-end justify-center rounded-xl transition-colors group-hover:bg-[#009edf0d] group-focus-visible:bg-[#009edf14]" style={{ marginBottom: 0 }}>
+                  {total > 0 && (
+                    <div className={clsx(styles.columnBar, "relative flex w-[56%] max-w-14 min-w-3 flex-col-reverse overflow-hidden rounded-t-[10px] rounded-b-[4px]")}
+                      style={{ height: `${Math.max(pct, 2)}%`, animationDelay: `${i * 40}ms` }}>
+                      {c.segments.map(seg => seg.value > 0 && (
+                        <div key={seg.label} style={{ height: `${(seg.value / total) * 100}%`, background: `linear-gradient(180deg, ${seg.top}, ${seg.color})` }} />
+                      ))}
+                    </div>
+                  )}
+                  {total > 0 && c.pill && (
+                    <span className="absolute left-1/2 -translate-x-1/2 -translate-y-full rounded-full bg-white px-2 py-0.5 text-[13px] font-extrabold text-[#0c2233] tabular-nums shadow-[0_0_0_1px_#dfe7ee,0_2px_6px_rgba(12,34,51,.08)]"
+                      style={{ bottom: `calc(${Math.max(pct, 2)}% + 6px)` }}>{c.pill}</span>
+                  )}
+                </div>
+                <span className="mt-2 h-5 truncate text-xs font-semibold text-[#5d7182]">{c.label}</span>
+              </div>
+            )
+          })}
+        </div>
+        {linePoints.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: height - 28 }} aria-hidden="true">
+            {linePoints.length > 1 && (
+              <svg className="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polyline fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+                  points={linePoints.map(p => `${xPct(p.i)},${100 - p.v}`).join(" ")} />
+              </svg>
+            )}
+            {linePoints.map(p => (
+              <span key={p.i} className="absolute flex flex-col items-center" style={{ left: `${xPct(p.i)}%`, top: `${100 - p.v}%`, transform: "translate(-50%, calc(-100% + 6px))" }}>
+                <span className="mb-1 rounded-full bg-[#0c2233] px-2 py-0.5 text-xs font-extrabold tabular-nums" style={{ color: lineColor }}>{p.v}%</span>
+                <span className="size-3 rounded-full border-[3px] bg-white" style={{ borderColor: lineColor }} />
+              </span>
+            ))}
+          </div>
+        )}
+        {active !== null && columns[active] && (
+          <ChartTooltip id={tooltipId} x={xPct(active)} title={columns[active].label}>{columns[active].tooltip}</ChartTooltip>
+        )}
+      </div>
+    </div>
   )
 }
 
-function BarGradient({ id }: { id: string }) {
+function SummaryStat({ emoji, label, value, tone }: { emoji: string; label: string; value: ReactNode; tone: string }) {
   return (
-    <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stopColor="#009edf" />
-      <stop offset="100%" stopColor="#007ab8" />
-    </linearGradient>
+    <div className="flex items-center gap-3 rounded-2xl bg-[#f5f8fb] px-4 py-3.5">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ background: tone }}>
+        <NotoEmoji emoji={emoji} size={26} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[22px] leading-none font-black text-[#0c2233] tabular-nums">{value}</p>
+        <p className="mt-1 text-xs font-bold tracking-wide text-[#5d7182] uppercase">{label}</p>
+      </div>
+    </div>
   )
 }
 
-function PlotGrid({ width, padding, top, height }: { width: number; padding: number; top: number; height: number }) {
-  return [0.25, 0.5, 0.75, 1].map(fraction => {
-    const y = top + (1 - fraction) * height
-
-
-return <line key={fraction} x1={padding} y1={y} x2={width - padding} y2={y} stroke="#dfe7ee" strokeDasharray="4 4" />
-  })
+function SplitBar({ correct, wrong }: { correct: number; wrong: number }) {
+  const total = Math.max(correct + wrong, 1)
+  return (
+    <div>
+      <div className="flex h-4 overflow-hidden rounded-full bg-[#eef3f7]">
+        <div className={styles.rowBar} style={{ width: `${(correct / total) * 100}%`, background: `linear-gradient(90deg, ${CHART.correct}, ${CHART.correctTop})` }} />
+        <div style={{ width: `${(wrong / total) * 100}%`, background: `linear-gradient(90deg, ${CHART.wrongTop}, ${CHART.wrong})` }} />
+      </div>
+      <div className="mt-2 flex justify-between text-xs font-bold text-[#5d7182] tabular-nums">
+        <span style={{ color: "#138a5e" }}>{correct.toLocaleString()} right</span>
+        <span style={{ color: "#d6503f" }}>{wrong.toLocaleString()} wrong</span>
+      </div>
+    </div>
+  )
 }
 
 export function AccuracyBar({ value, detail }: { value: number; detail?: string }) {
-  const gradient = useId()
-
-
-return (
-    <svg
-      viewBox="0 0 100 10"
-      preserveAspectRatio="none"
-      className="h-2.5 w-full"
-      role="img"
-      aria-label={detail ?? `${value}% accuracy`}
-    >
-      <title>{detail ?? `${value}% accuracy`}</title>
-      <defs><BarGradient id={gradient} /></defs>
-      <rect width="100" height="10" rx="6" fill="#edf3f8" />
-      <rect
-        width={value}
-        height="10"
-        rx="6"
-        fill={value < 50 ? "#e21b3c" : `url(#${gradient})`}
-        className={styles.horizontalBar}
-      />
-    </svg>
+  const v = Math.min(100, Math.max(0, value))
+  const low = v < 50
+  return (
+    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#eef3f7]" role="img" aria-label={detail ?? `${value}% accuracy`} title={detail ?? `${value}% accuracy`}>
+      <div className={clsx(styles.rowBar, "h-full rounded-full")}
+        style={{ width: `${v}%`, background: low ? `linear-gradient(90deg, ${CHART.wrongTop}, ${CHART.wrong})` : `linear-gradient(90deg, ${CHART.brand}, ${CHART.brandTop})` }} />
+    </div>
   )
 }
 
@@ -196,26 +262,9 @@ export function ActivityAccuracyChart({
   subtitle: string
   compact: boolean
 }) {
-  const gradient = useId()
-  const tooltipId = useId()
-  const tooltip = usePlotTooltip()
-  const width = 600; const height = 220; const padding = 40; const top = 24; const bottom = 36
-  const gap = compact && bars.length > 8 ? 3 : 6
-  const chartHeight = height - top - bottom
-  const slot = bars.length > 0 ? (width - 2 * padding) / bars.length : 40
-  const barWidth = Math.max(slot - gap, 4)
-  const baseline = height - bottom
-  const maxTotal = Math.max(...bars.map(bar => bar.total), 1)
-  const points = bars.flatMap((bar, index) => bar.total > 0 ? [{
-    ...bar,
-    x: padding + index * slot + (gap + barWidth) / 2,
-    y: top + (1 - bar.acc / 100) * chartHeight,
-  }] : [])
-  const path = points.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
-  const best = points.reduce<(typeof points)[number] | undefined>((peak, point) =>
-    !peak || point.acc > peak.acc ? point : peak, undefined)
-  const activeIndex = bars.findIndex(bar => bar.label === tooltip.active)
-  const active = bars[activeIndex]
+  void compact
+  const withData = bars.filter(bar => bar.total > 0)
+  const single = withData.length === 1 ? withData[0] : null
 
   return (
     <ChartCard
@@ -223,201 +272,139 @@ export function ActivityAccuracyChart({
       description={subtitle}
       aside={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChartLegend emoji="✅" color="#009edf">Correct</ChartLegend>
-          <ChartLegend emoji="💪" color="#e21b3c">Wrong</ChartLegend>
-          <ChartLegend emoji="🎯" color="#d89e00">Accuracy %</ChartLegend>
+          <ChartLegend emoji="✅" color={CHART.correct}>Correct</ChartLegend>
+          <ChartLegend emoji="💪" color={CHART.wrong}>Wrong</ChartLegend>
+          <ChartLegend emoji="🎯" color={CHART.accuracy}>Accuracy</ChartLegend>
         </div>
       }
     >
-      {points.length === 0 ? (
+      {withData.length === 0 ? (
         <ManagerEmptyState emoji="📊" title="No activity in this period" detail="Try a wider date range to see the trend." />
-      ) : (
-        <div className="relative mx-auto w-full max-w-[600px]">
-          <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="group" aria-label="Activity and accuracy by period">
-            <defs><BarGradient id={gradient} /></defs>
-            <PlotGrid width={width} padding={padding} top={top} height={chartHeight} />
-            {bars.map((bar, index) => {
-              const x = padding + index * slot + gap / 2
-              const hasData = bar.total > 0
-              const totalHeight = hasData ? Math.max(bar.total / maxTotal * chartHeight, 3) : 0
-              const correctHeight = hasData ? bar.correct / bar.total * totalHeight : 0
-              const y = baseline - totalHeight
-              const clip = `${gradient}-bar-${index}`
-              const label = hasData
-                ? `${bar.label}: ${bar.players} players, ${bar.quizzes} sessions, ${bar.correct} correct, ${bar.wrong} wrong, ${bar.acc}% accuracy`
-                : `${bar.label}: no answers recorded`
-              return (
-                <g key={bar.label} role="img" aria-label={label} tabIndex={0}
-                  aria-describedby={bar.label === tooltip.active ? tooltipId : undefined}
-                  className={styles.plotSlot} {...tooltip.handlers(bar.label)}>
-                  <rect x={padding + index * slot} y={top - 12} width={slot} height={chartHeight + bottom + 9} fill="transparent" rx="4" />
-                  {hasData && (
-                    <>
-                      <clipPath id={clip}><rect x={x} y={y} width={barWidth} height={totalHeight} rx="6" /></clipPath>
-                      <g className={styles.verticalBar} clipPath={`url(#${clip})`}>
-                        <rect x={x} y={y} width={barWidth} height={totalHeight} fill="#e21b3c" />
-                        <rect x={x} y={y} width={barWidth} height={correctHeight} fill={`url(#${gradient})`} />
-                      </g>
-                      {bar.players > 0 && <text x={x + barWidth / 2} y={y - 6} textAnchor="middle" fontSize="10" fill="#0c2233" fontWeight="600">{bar.players}</text>}
-                    </>
-                  )}
-                  <text x={x + barWidth / 2} y={height - 8} textAnchor="middle" fontSize={bars.length > 10 ? 9 : 11} fill="#5d7182">{bar.label}</text>
-                </g>
-              )
-            })}
-            <g pointerEvents="none">
-              {points.length > 1 && <path d={path} fill="none" stroke="#d89e00" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 3" />}
-              {points.map(bar => {
-                const color = bar.acc < 50 ? "#e21b3c" : "#a56700"
-                return (
-                  <g key={bar.label}>
-                    <circle cx={bar.x} cy={bar.y} r="3.5" fill="white" stroke={color} strokeWidth="2" />
-                    <text x={bar.x} y={bar.y - 8} textAnchor="middle" fontSize="9" fill={color} fontWeight="700">{bar.acc}%</text>
-                    {best === bar && bar.acc > 0 && <PeakSparkle x={bar.x + 15} y={bar.y - 11} />}
-                  </g>
-                )
-              })}
-            </g>
-          </svg>
-          {active && (
-            <ChartTooltip id={tooltipId} x={(padding + (activeIndex + .5) * slot) / width * 100} title={active.label}>
-              {active.total > 0 ? <>
-                {active.players} {active.players === 1 ? "player" : "players"} across {active.quizzes} {active.quizzes === 1 ? "session" : "sessions"}<br />
-                {active.correct} right · {active.wrong} wrong · {active.acc}% accuracy
-                {best?.label === active.label && active.acc > 0 && <><br />✨ Highest accuracy in view</>}
-              </> : "No answers recorded."}
-            </ChartTooltip>
-          )}
+      ) : single ? (
+        <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr] lg:items-center">
+          <div className="grid grid-cols-2 gap-3">
+            <SummaryStat emoji="👋" label="Players" value={single.players.toLocaleString()} tone="#e6f5fc" />
+            <SummaryStat emoji="🎉" label="Sessions" value={single.quizzes.toLocaleString()} tone="#fff6cc" />
+            <SummaryStat emoji="✅" label="Right answers" value={single.correct.toLocaleString()} tone="#e3f7ee" />
+            <SummaryStat emoji="🎯" label="Accuracy" value={`${single.acc}%`} tone="#fff6cc" />
+          </div>
+          <div className="rounded-2xl border border-[#e6edf3] p-5">
+            <p className="text-sm font-extrabold text-[#0c2233]">{single.label}: only one period so far</p>
+            <p className="mt-1 mb-4 text-[13px] font-medium text-[#5d7182]">The trend line appears once a second {subtitle.startsWith("Weekly") ? "week" : subtitle.startsWith("Daily") ? "day" : "month"} has answers.</p>
+            <SplitBar correct={single.correct} wrong={single.wrong} />
+          </div>
         </div>
+      ) : (
+        <ColumnPlot
+          lineColor={CHART.accuracy}
+          lineLabel="Activity and accuracy by period"
+          columns={bars.map(bar => ({
+            key: bar.label,
+            label: bar.label,
+            aria: bar.total > 0
+              ? `${bar.label}: ${bar.players} players, ${bar.quizzes} sessions, ${bar.correct} correct, ${bar.wrong} wrong, ${bar.acc}% accuracy`
+              : `${bar.label}: no answers recorded`,
+            pill: bar.total > 0 ? bar.total.toLocaleString() : undefined,
+            line: bar.total > 0 ? bar.acc : null,
+            segments: [
+              { value: bar.correct, color: CHART.correct, top: CHART.correctTop, label: "correct" },
+              { value: bar.wrong, color: CHART.wrong, top: CHART.wrongTop, label: "wrong" },
+            ],
+            tooltip: bar.total > 0 ? <>
+              {bar.players} {bar.players === 1 ? "player" : "players"} · {bar.quizzes} {bar.quizzes === 1 ? "session" : "sessions"}<br />
+              {bar.correct} right · {bar.wrong} wrong · {bar.acc}% accuracy
+            </> : "No answers recorded.",
+          }))}
+        />
       )}
     </ChartCard>
   )
 }
 
 export function EngagementChart({ weeks }: { weeks: EngagementWeek[] }) {
-  const gradient = useId()
-  const tooltipId = useId()
-  const tooltip = usePlotTooltip()
-  const width = 600; const height = 200; const padding = 36; const top = 26; const bottom = 30
-  const gap = weeks.length > 8 ? 4 : 8
-  const chartHeight = height - top - bottom
-  const slot = (width - 2 * padding) / Math.max(1, weeks.length)
-  const barWidth = Math.max(slot - gap, 4)
-  const maxActive = Math.max(...weeks.map(week => week.active), 1)
-  const points = weeks.flatMap((week, index) => typeof week.retention !== "number" ? [] : [{
-    week: week.week,
-    retention: week.retention,
-    x: padding + index * slot + (gap + barWidth) / 2,
-    y: top + (1 - week.retention / 100) * chartHeight,
-  }])
-  const path = points.map(({ x, y }, index) => `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
-  const best = points.reduce<(typeof points)[number] | undefined>((peak, point) =>
-    !peak || point.retention > peak.retention ? point : peak, undefined)
-  const activeIndex = weeks.findIndex(week => week.week === tooltip.active)
-  const active = weeks[activeIndex]
-
   return (
     <ChartCard
       title="Weekly Engagement"
-      description="See who played each week and how many came back."
+      description="Who played each week, and how many came back."
       aside={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChartLegend emoji="👋" color="#009edf">Active players</ChartLegend>
-          <ChartLegend emoji="🔁" color="#17823c">Retention %</ChartLegend>
+          <ChartLegend emoji="👋" color={CHART.brand}>Active players</ChartLegend>
+          <ChartLegend emoji="🔥" color={CHART.retention}>Came back</ChartLegend>
         </div>
       }
     >
-      <div className="relative mx-auto w-full max-w-[600px]">
-        <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="group" aria-label="Weekly engagement">
-          <defs><BarGradient id={gradient} /></defs>
-          <PlotGrid width={width} padding={padding} top={top} height={chartHeight} />
-          {weeks.map((week, index) => {
-            const x = padding + index * slot + gap / 2
-            const barHeight = Math.max(week.active / maxActive * chartHeight, week.active > 0 ? 3 : 0)
-            const y = height - bottom - barHeight
-            const label = `${week.week}: ${week.active} active players${typeof week.retention === "number" ? `, ${week.retention}% came back` : ""}`
-            return (
-              <g key={week.week} role="img" aria-label={label} tabIndex={0}
-                aria-describedby={week.week === tooltip.active ? tooltipId : undefined}
-                className={styles.plotSlot} {...tooltip.handlers(week.week)}>
-                <rect x={padding + index * slot} y={top - 12} width={slot} height={chartHeight + bottom + 9} fill="transparent" rx="4" />
-                {barHeight > 0 && <rect x={x} y={y} width={barWidth} height={barHeight} rx="6" fill={`url(#${gradient})`} className={styles.verticalBar} />}
-                {week.active > 0 && <text x={x + barWidth / 2} y={y - 5} textAnchor="middle" fontSize="10" fill="#0c2233" fontWeight="600">{week.active}</text>}
-                <text x={x + barWidth / 2} y={height - 8} textAnchor="middle" fontSize={weeks.length > 10 ? 9 : 10} fill="#5d7182">W{(week.week || "").split("-W")[1] || week.week}</text>
-              </g>
-            )
-          })}
-          <g pointerEvents="none">
-            {points.length >= 2 && <path d={path} fill="none" stroke="#17a34a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 3" />}
-            {points.map(point => {
-              const color = point.retention < 50 ? "#e21b3c" : "#17823c"
-              return (
-                <g key={point.week}>
-                  <circle cx={point.x} cy={point.y} r="3.5" fill="white" stroke={color} strokeWidth="2" />
-                  <text x={point.x} y={point.y - 7} textAnchor="middle" fontSize="9" fill={color} fontWeight="700">{point.retention}%</text>
-                  {best === point && point.retention > 0 && <PeakSparkle x={point.x + 15} y={point.y - 11} />}
-                </g>
-              )
-            })}
-          </g>
-        </svg>
-        {active && (
-          <ChartTooltip id={tooltipId} x={(padding + (activeIndex + .5) * slot) / width * 100} title={active.week}>
-            {active.active.toLocaleString()} active {active.active === 1 ? "player" : "players"}<br />
-            {active.retention == null ? "No previous week to compare." : `${active.retention}% of last week's players came back`}
-            {best?.week === active.week && (active.retention ?? 0) > 0 && <><br />✨ Highest retention in view</>}
-          </ChartTooltip>
-        )}
-      </div>
+      <ColumnPlot
+        lineColor={CHART.retention}
+        lineLabel="Weekly engagement"
+        height={220}
+        columns={weeks.map(week => ({
+          key: week.week,
+          label: `W${(week.week || "").split("-W")[1] || week.week}`,
+          aria: `${week.week}: ${week.active} active players${typeof week.retention === "number" ? `, ${week.retention}% came back` : ""}`,
+          pill: week.active > 0 ? week.active.toLocaleString() : undefined,
+          line: typeof week.retention === "number" ? week.retention : null,
+          segments: [{ value: week.active, color: CHART.brand, top: CHART.brandTop, label: "active" }],
+          tooltip: <>
+            {week.active.toLocaleString()} active {week.active === 1 ? "player" : "players"}<br />
+            {week.retention == null ? "No previous week to compare." : `${week.retention}% of last week's players came back`}
+          </>,
+        }))}
+      />
     </ChartCard>
   )
 }
 
 export function AccuracyDonut({ correct, total }: { correct: number; total: number }) {
   const gradient = useId()
-  const radius = 49
+  const size = 176
+  const stroke = 20
+  const radius = (size - stroke) / 2
   const circumference = 2 * Math.PI * radius
-  const correctArc = total > 0 ? correct / total * circumference : 0
   const incorrect = total - correct
   const accuracy = total > 0 ? Math.round(correct / total * 100) : 0
+  const gap = correct > 0 && incorrect > 0 ? 10 : 0
+  const correctLen = total > 0 ? Math.max(correct / total * circumference - gap, 0) : 0
+  const wrongLen = total > 0 ? Math.max(incorrect / total * circumference - gap, 0) : 0
+  const mood = accuracy >= 80 ? "🔥" : accuracy >= 60 ? "😎" : accuracy >= 40 ? "💪" : "🤔"
 
   return (
-    <ChartCard title="Accuracy Breakdown">
+    <ChartCard title="Accuracy Breakdown" description="Every answer in the selected period.">
       {total === 0 ? (
         <ManagerEmptyState emoji="🎯" title="No answers yet" detail="Play a quiz to see how the answers went." />
       ) : (
-        <div className="flex flex-col items-center gap-4">
-          <svg width="120" height="120" viewBox="0 0 120 120" role="group" aria-label={`${accuracy}% accuracy`}>
-            <defs><BarGradient id={gradient} /></defs>
-            <g className={styles.donut}>
-              <g transform="rotate(-90 60 60)">
-                <circle cx="60" cy="60" r={radius} fill="none" stroke="#f5f8fb" strokeWidth="12" />
-                {correct > 0 && (
-                  <circle
-                    cx="60" cy="60" r={radius} fill="none" stroke={`url(#${gradient})`} strokeWidth="12"
-                    strokeDasharray={`${correctArc} ${circumference - correctArc}`} tabIndex={0} role="img"
-                    aria-label={`${correct.toLocaleString()} correct`}
-                  >
+        <div className="flex flex-col items-center gap-5">
+          <div className="relative" style={{ width: size, height: size }}>
+            <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.donut} role="group" aria-label={`${accuracy}% accuracy`}>
+              <defs>
+                <linearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor={CHART.correctTop} /><stop offset="100%" stopColor={CHART.correct} />
+                </linearGradient>
+              </defs>
+              <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
+                <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#eef3f7" strokeWidth={stroke} />
+                {correctLen > 0 && (
+                  <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={`url(#${gradient})`} strokeWidth={stroke} strokeLinecap="round"
+                    strokeDasharray={`${correctLen} ${circumference}`} strokeDashoffset={-gap / 2} role="img" aria-label={`${correct.toLocaleString()} correct`}>
                     <title>{correct.toLocaleString()} correct</title>
                   </circle>
                 )}
-                {incorrect > 0 && (
-                  <circle
-                    cx="60" cy="60" r={radius} fill="none" stroke="#e21b3c" strokeWidth="12"
-                    strokeDasharray={`${circumference - correctArc} ${correctArc}`} strokeDashoffset={-correctArc}
-                    tabIndex={0} role="img" aria-label={`${incorrect.toLocaleString()} incorrect`}
-                  >
+                {wrongLen > 0 && (
+                  <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={CHART.wrong} strokeWidth={stroke} strokeLinecap="round"
+                    strokeDasharray={`${wrongLen} ${circumference}`} strokeDashoffset={-(correctLen + gap * 1.5)} role="img" aria-label={`${incorrect.toLocaleString()} incorrect`}>
                     <title>{incorrect.toLocaleString()} incorrect</title>
                   </circle>
                 )}
               </g>
-            </g>
-            <text x="60" y="62" textAnchor="middle" fontSize="22" fontWeight="900" fill={accuracy < 50 ? "#e21b3c" : "#0c2233"}>{accuracy}%</text>
-            <text x="60" y="77" textAnchor="middle" fontSize="9" fill="#5d7182">accuracy</text>
-          </svg>
-          <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs font-bold tabular-nums">
-            <ChartLegend emoji="✅" color="#009edf">{correct.toLocaleString()} correct</ChartLegend>
-            <ChartLegend emoji="💪" color="#e21b3c">{incorrect.toLocaleString()} incorrect</ChartLegend>
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <NotoEmoji emoji={mood} size={26} />
+              <span className="mt-1 text-[34px] leading-none font-black tracking-tight text-[#0c2233] tabular-nums">{accuracy}%</span>
+              <span className="mt-1 text-xs font-bold tracking-wide text-[#5d7182] uppercase">accuracy</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <ChartLegend emoji="✅" color={CHART.correct}>{correct.toLocaleString()} correct</ChartLegend>
+            <ChartLegend emoji="💪" color={CHART.wrong}>{incorrect.toLocaleString()} wrong</ChartLegend>
           </div>
         </div>
       )}
