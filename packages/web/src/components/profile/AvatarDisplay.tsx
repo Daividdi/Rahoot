@@ -1,6 +1,7 @@
 "use client"
 import { useMemo } from "react"
 import dynamic from "next/dynamic"
+import { useReducedMotion } from "motion/react"
 
 const VRMViewer = dynamic(() => import("@rahoot/web/components/avatar/VRMViewer"), {
   ssr: false,
@@ -31,6 +32,7 @@ type Props = {
 }
 
 export default function AvatarDisplay({ is3d, vrmPath, avatarUrl, name }: Props) {
+  const reduceMotion = useReducedMotion()
   const randomAnim = useMemo(
     () => ANIMS[Math.floor(Math.random() * ANIMS.length)],
     []
@@ -40,7 +42,7 @@ export default function AvatarDisplay({ is3d, vrmPath, avatarUrl, name }: Props)
     return (
       <VRMViewer
         vrmUrl={`/api/avatar3d/${vrmPath}`}
-        animationUrl={randomAnim}
+        animationUrl={reduceMotion ? undefined : randomAnim}
         interactive={false}
         className="h-full w-full"
         background="transparent"

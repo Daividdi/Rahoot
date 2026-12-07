@@ -1,7 +1,8 @@
 "use client"
 
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
-import useScreenSize from "@rahoot/web/hooks/useScreenSize"
+import BrandLockup from "@rahoot/web/components/BrandLockup"
+import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import {
@@ -12,9 +13,8 @@ import {
 } from "@rahoot/web/utils/constants"
 import clsx from "clsx"
 import { useEffect, useState, useRef } from "react"
-import ReactConfetti from "react-confetti"
 import useSound from "use-sound"
-import { motion, AnimatePresence } from "motion/react"
+import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 // Inline icon components — no lucide-react dependency needed
 const IconTrophy = ({ className }: { className?: string }) => (
   <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -72,11 +72,9 @@ type FullResults = { quizId: string; quizTitle: string; players: any[] }
 //   5+     : done
 const APPARITION_DELAYS = [3000, 4000, 3000, 7000, 4000, 99999]
 
-const PodiumAvatar = ({ player, size, delay = 0 }: { player: any; size: number; delay?: number }) => (
-  <motion.div
-    animate={{ y: [0, -6, 0, -3, 0], rotate: [0, -3, 0, 3, 0], scale: [1, 1.05, 1, 1.03, 1] }}
-    transition={{ duration: 3.5, repeat: Infinity, ease: "easeInOut", delay }}
-  >
+const PodiumAvatar = ({ player, size, first }: { player: any; size: number; first: boolean }) => (
+  <div className="relative">
+    {first && <span aria-hidden="true" className="absolute z-10 -top-6 -right-3 rotate-12 text-4xl leading-none drop-shadow-lg">👑</span>}
     <div className="overflow-hidden rounded-2xl border-4 border-white bg-white shadow-xl" style={{ width: size, height: size }}>
       {player.avatarUrl ? (
         <div className="relative h-full w-full">
@@ -93,7 +91,7 @@ const PodiumAvatar = ({ player, size, delay = 0 }: { player: any; size: number; 
         </div>
       )}
     </div>
-  </motion.div>
+  </div>
 )
 
 type SortBy = "total" | "average" | "balanced"
@@ -105,6 +103,7 @@ function ResultsPanel({
   results: FullResults; currentUsername: string; onClose: () => void
   socket: any; gameId: string | null
 }) {
+  const reducedMotion = useReducedMotion()
   const [tab, setTab] = useState<"ranking" | "answers" | "monthly">("ranking")
   const [minSessions, setMinSessions] = useState(1)
   const [sortBy, setSortBy] = useState<SortBy>("total")
@@ -138,7 +137,7 @@ function ResultsPanel({
       onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
     >
       <motion.div
-        initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
+        initial={reducedMotion ? false : { y: "100%" }} animate={{ y: 0 }} exit={reducedMotion ? undefined : { y: "100%" }}
         transition={{ type: "spring", stiffness: 300, damping: 30 }}
         className="flex flex-col rounded-t-3xl bg-gray-900 text-white"
         style={{ maxHeight: "88vh" }}
@@ -149,7 +148,7 @@ function ResultsPanel({
             <p className="text-xs text-gray-400 font-semibold uppercase tracking-widest">Results</p>
             <h2 className="text-lg font-bold leading-tight">{results.quizTitle}</h2>
           </div>
-          <button onClick={onClose} className="rounded-full bg-white/10 p-2 hover:bg-white/20 transition-colors">
+          <button onClick={onClose} aria-label="Close results" className="btn-chunky rounded-full bg-white/10 p-2 hover:bg-white/20">
             <IconX className="h-5 w-5" />
           </button>
         </div>
@@ -157,10 +156,10 @@ function ResultsPanel({
         {/* My stats summary */}
         {me && (
           <div className="mx-4 mt-4 mb-2 rounded-2xl bg-primary/20 border border-primary/30 px-4 py-3 grid grid-cols-4 gap-2 text-center shrink-0">
-            <div><p className="text-2xl font-bold text-primary">{myRank}º</p><p className="text-[10px] text-gray-400 font-semibold">Rank</p></div>
+            <div><p className="text-2xl font-bold text-primary">#{myRank}</p><p className="text-[10px] text-gray-400 font-semibold">Rank</p></div>
             <div><p className="text-2xl font-bold text-white">{me.points}</p><p className="text-[10px] text-gray-400 font-semibold">pts</p></div>
-            <div><p className="text-2xl font-bold text-green-400">{myCorrect}</p><p className="text-[10px] text-gray-400 font-semibold">Certas</p></div>
-            <div><p className="text-2xl font-bold text-red-400">{myIncorrect}</p><p className="text-[10px] text-gray-400 font-semibold">Erradas</p></div>
+            <div><p className="text-2xl font-bold text-green-400">{myCorrect}</p><p className="text-[10px] text-gray-400 font-semibold">Correct</p></div>
+            <div><p className="text-2xl font-bold text-red-400">{myIncorrect}</p><p className="text-[10px] text-gray-400 font-semibold">Incorrect</p></div>
           </div>
         )}
 
@@ -168,11 +167,11 @@ function ResultsPanel({
         <div className="flex gap-1 px-4 py-2 shrink-0">
           {([
             { id: "ranking",  label: `Ranking (${results.players.length})` },
-            { id: "answers",  label: "Minhas Respostas" },
-            { id: "monthly",  label: "Top Mensal" },
+            { id: "answers",  label: "My answers" },
+            { id: "monthly",  label: "Monthly top" },
           ] as const).map(t => (
             <button key={t.id} onClick={() => setTab(t.id)}
-              className={clsx("flex-1 rounded-lg py-2 text-xs font-semibold transition-colors",
+              className={clsx("btn-chunky flex-1 py-2 text-xs font-semibold",
                 tab === t.id ? "bg-primary text-white" : "bg-white/10 text-gray-400 hover:bg-white/15"
               )}>
               {t.label}
@@ -187,7 +186,7 @@ function ResultsPanel({
               <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Min games</span>
               {[1, 2, 3, 5].map(n => (
                 <button key={n} onClick={() => setMinSessions(n)}
-                  className={clsx("rounded-lg px-2.5 py-1 text-xs font-bold transition-colors",
+                  className={clsx("btn-chunky px-2.5 py-1 text-xs font-bold",
                     minSessions === n ? "bg-primary text-white" : "bg-white/10 text-gray-400 hover:bg-white/20"
                   )}>
                   {n}+
@@ -195,14 +194,14 @@ function ResultsPanel({
               ))}
             </div>
             <div className="flex items-center gap-1.5 ml-auto">
-              <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Ordenar</span>
+              <span className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Sort by</span>
               {([
                 { id: "total",    label: "Total" },
-                { id: "average",  label: "Média" },
-                { id: "balanced", label: "Balanceado" },
+                { id: "average",  label: "Average" },
+                { id: "balanced", label: "Balanced" },
               ] as const).map(s => (
                 <button key={s.id} onClick={() => setSortBy(s.id)}
-                  className={clsx("rounded-lg px-2.5 py-1 text-xs font-bold transition-colors",
+                  className={clsx("btn-chunky px-2.5 py-1 text-xs font-bold",
                     sortBy === s.id ? "bg-primary text-white" : "bg-white/10 text-gray-400 hover:bg-white/20"
                   )}>
                   {s.label}
@@ -234,7 +233,7 @@ function ResultsPanel({
                       </p>
                       {p.answers?.length > 0 && (
                         <p className="text-[10px] text-gray-500">
-                          {p.answers.filter((a: any) => a.isCorrect).length}/{p.answers.length} certas
+                          {p.answers.filter((a: any) => a.isCorrect).length}/{p.answers.length} correct
                         </p>
                       )}
                     </div>
@@ -247,7 +246,7 @@ function ResultsPanel({
           {tab === "answers" && (
             <div className="flex flex-col gap-2 pt-1">
               {myAnswers.length === 0 ? (
-                <p className="text-center text-gray-500 py-8 text-sm">Nenhuma resposta registrada.</p>
+                <p className="text-center text-gray-500 py-8 text-sm">No answers recorded yet.</p>
               ) : myAnswers.map((a, i) => (
                 <div key={i} className={clsx("rounded-xl p-3 border",
                   a.isCorrect ? "bg-green-900/30 border-green-700/40" :
@@ -266,16 +265,16 @@ function ResultsPanel({
                       <p className={clsx("text-xs mt-0.5",
                         a.isCorrect ? "text-green-400" :
                         (a.selectedAnswer === "Não respondeu" || a.selectedAnswer === "Not answered" || a.selectedAnswer === -1) ? "text-gray-500" : "text-red-400"
-                      )}>{a.selectedAnswer}</p>
+                      )}>{a.selectedAnswer === "Não respondeu" || a.selectedAnswer === -1 ? "Not answered" : a.selectedAnswer}</p>
                     </div>
                   </div>
                 </div>
               ))}
               {myAnswers.length > 0 && (
                 <div className="flex justify-center gap-6 pt-3 pb-1 border-t border-white/10 mt-1">
-                  <div className="text-center"><p className="text-2xl font-bold text-green-400">{myCorrect}</p><p className="text-xs text-gray-500">Certas</p></div>
-                  <div className="text-center"><p className="text-2xl font-bold text-red-400">{myIncorrect}</p><p className="text-xs text-gray-500">Erradas</p></div>
-                  {myUnanswered > 0 && <div className="text-center"><p className="text-2xl font-bold text-gray-400">{myUnanswered}</p><p className="text-xs text-gray-500">Sem resp.</p></div>}
+                  <div className="text-center"><p className="text-2xl font-bold text-green-400">{myCorrect}</p><p className="text-xs text-gray-500">Correct</p></div>
+                  <div className="text-center"><p className="text-2xl font-bold text-red-400">{myIncorrect}</p><p className="text-xs text-gray-500">Incorrect</p></div>
+                  {myUnanswered > 0 && <div className="text-center"><p className="text-2xl font-bold text-gray-400">{myUnanswered}</p><p className="text-xs text-gray-500">Unanswered</p></div>}
                 </div>
               )}
             </div>
@@ -288,12 +287,12 @@ function ResultsPanel({
                   <p className="text-xs text-gray-500">Loading monthly ranking…</p>
                 </div>
               ) : leaderboard.length === 0 ? (
-                <p className="text-center text-gray-500 py-8 text-sm">Nenhum jogador encontrado com os filtros selecionados.</p>
+                <p className="text-center text-gray-500 py-8 text-sm">No players match these filters.</p>
               ) : (
                 <>
                   <p className="text-[10px] text-gray-500 text-center pb-1">
-                    {sortBy === "total" ? "Ordenado por pontos totais" :
-                     sortBy === "average" ? "Ordenado por média por jogo" :
+                    {sortBy === "total" ? "Sorted by total points" :
+                     sortBy === "average" ? "Sorted by average per game" :
                      "Sorted by average × participation"}
                   </p>
                   {leaderboard.map((e, i) => {
@@ -313,12 +312,12 @@ function ResultsPanel({
                             {e.realName}{isMe && <span className="ml-2 text-[10px] text-primary font-bold">You</span>}
                           </p>
                           <p className="text-[10px] text-gray-500">
-                            {e.sessions} {e.sessions === 1 ? "jogo" : "jogos"} · média {e.avgPoints} pts
+                            {e.sessions} {e.sessions === 1 ? "game" : "games"} · avg. {e.avgPoints} pts
                           </p>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="font-bold text-white text-sm">{e.points} <span className="text-[10px] text-gray-400">pts</span></p>
-                          {sortBy !== "total" && <p className="text-[10px] text-gray-400">~{e.avgPoints}/jogo</p>}
+                          {sortBy !== "total" && <p className="text-[10px] text-gray-400">~{e.avgPoints}/game</p>}
                         </div>
                       </div>
                     )
@@ -337,7 +336,7 @@ function ResultsPanel({
 const norm = (s: string) => (s || "").toLowerCase().trim().replace(/\s+/g, ' ')
 
 const PlayerPodium = ({ data: { subject, top } }: Props) => {
-  const { width, height }                       = useScreenSize()
+  const reducedMotion                            = useReducedMotion()
   const { socket }                              = useSocket()
   const { gameId, player }                       = usePlayerStore()
   const username                                 = player?.username ?? ""
@@ -479,10 +478,10 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
       <div className="pointer-events-none fixed inset-0 z-[160] overflow-hidden">
         <AnimatePresence>
           {particles.map(p => (
-            <motion.div key={p.id} style={{ position: "absolute", bottom: 88, left: `${p.x}%`, willChange: "transform, opacity" }}
-              initial={{ y: 0, opacity: 1, scale: 0.6, x: 0, rotate: -12 }}
-              animate={{ y: -720, opacity: [1, 1, 0.9, 0.5, 0], scale: [0.6, 1.2, 1.0, 0.85, 0.7], x: p.drift, rotate: 12 }}
-              exit={{}} transition={{ duration: 3.6, ease: [0.2, 0.8, 0.3, 1] }}
+            <motion.div key={p.id} style={{ position: "absolute", bottom: reducedMotion ? 130 : 88, left: `${p.x}%` }}
+              initial={reducedMotion ? false : { y: 0, opacity: 1, scale: 0.6, x: 0, rotate: -12 }}
+              animate={reducedMotion ? { opacity: [1, 1, 0] } : { y: -720, opacity: [1, 1, 0.9, 0.5, 0], scale: [0.6, 1.2, 1.0, 0.85, 0.7], x: p.drift, rotate: 12 }}
+              transition={{ duration: reducedMotion ? 1.6 : 3.6, ease: "easeOut" }}
             >
               {p.url.startsWith("/") ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -495,14 +494,8 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         </AnimatePresence>
       </div>
 
-      {/* Confetti — appears with 1st place */}
-      {apparition >= 5 && (
-        <ReactConfetti width={width} height={height} numberOfPieces={220} recycle={true}
-          colors={["#ffd60a", "#009edf", "#e21b3c", "#26890c", "#ffffff"]} />
-      )}
-
       {/* Spotlight effect — flares when drum roll starts (apparition >= 3) */}
-      {apparition >= 3 && top.length >= 3 && (
+      {!reducedMotion && apparition >= 3 && top.length >= 3 && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className="spotlight" />
         </div>
@@ -517,18 +510,27 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         const myPts = me?.points ?? (fromTop >= 0 ? top[fromTop].points : player?.points ?? 0)
         const answers: any[] = me?.answers || []
         const right = answers.filter(a => a.isCorrect === true).length
+        const celebration = place === 1 ? "Top of the board!"
+          : place === 2 ? "Silver looks good on you!"
+          : place === 3 ? "Bronze and beaming!"
+          : answers.length > 0 && right === answers.length ? "Every answer right!"
+          : "Quiz complete!"
         const none = (a: any) => a.selectedAnswer === "Não respondeu" || a.selectedAnswer === "Not answered" || a.selectedAnswer === -1
         return (
           <motion.section
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
+            initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
             className="desk-bg absolute inset-0 z-[120] flex flex-col overflow-y-auto px-[4vw] pt-6 pb-28 text-[#0c2233]"
           >
             <header className="flex items-center justify-between">
-              <span className="text-2xl font-black tracking-tight text-[#005f8a]">angel<span className="text-[#009edf]">·</span>Rahoot</span>
+              <BrandLockup />
               <span className="rounded-full bg-white px-4 py-1.5 text-sm font-bold shadow-[0_0_0_1px_#dfe7ee]">{subject} · final</span>
             </header>
             <div className="mt-6 flex flex-1 items-stretch gap-[2.4vw]">
-              <div className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-white p-8 text-center shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
+              <div className="card-pop relative isolate flex flex-1 flex-col items-center justify-center overflow-hidden bg-white p-8 text-center">
+                <CelebrationBurst size={1.5} />
+                {place !== null && place <= 3 && (
+                  <span aria-hidden="true" className="mb-3 text-4xl leading-none">{["👑", "🥈", "🥉"][place - 1]}</span>
+                )}
                 <p className="text-sm font-extrabold tracking-[.25em] text-[#5d7182]">YOUR PLACE</p>
                 <p className="text-[clamp(5rem,9vw,10rem)] leading-none font-black text-[#005f8a]">{place ? `${place}${place % 10 === 1 && place !== 11 ? "st" : place % 10 === 2 && place !== 12 ? "nd" : place % 10 === 3 && place !== 13 ? "rd" : "th"}` : "–"}</p>
                 <p className="mt-2 text-2xl font-extrabold tabular-nums">
@@ -536,7 +538,9 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2">
                   {answers.length > 0 && <span className="rounded-full bg-[#e6f5fc] px-4 py-1.5 text-base font-bold text-[#005f8a]">{right} of {answers.length} right</span>}
-                  {place && place <= 3 && <span className="rounded-full bg-[#ffd60a] px-4 py-1.5 text-base font-black">On the podium!</span>}
+                  <span className={clsx("chip px-4 py-1.5 text-base font-black", place !== null && place <= 3 ? "bg-[#ffd60a]" : "bg-[#e6f5fc] text-[#005f8a]")}>
+                    {celebration}
+                  </span>
                 </div>
               </div>
               <div className="flex flex-[1.25] flex-col rounded-3xl bg-white p-7 shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
@@ -563,9 +567,9 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 )}
                 <div className="mt-5 flex flex-wrap justify-end gap-3">
                   {!feedbackSubmitted && (
-                    <button onClick={() => setShowFeedback(true)} className="rounded-xl px-5 py-3 font-bold text-[#005f8a] ring-2 ring-[#005f8a]/30 hover:bg-[#e6f5fc]">Rate this quiz</button>
+                    <button onClick={() => setShowFeedback(true)} className="btn-chunky border border-[#cbdfe9] bg-white px-5 py-3 font-bold text-navy hover:bg-[#e6f5fc]">Rate this quiz</button>
                   )}
-                  <button onClick={handleResultsClick} className="rounded-xl px-5 py-3 font-bold text-[#005f8a] ring-2 ring-[#005f8a]/30 hover:bg-[#e6f5fc]">Full ranking</button>
+                  <button onClick={handleResultsClick} className="btn-chunky border border-[#cbdfe9] bg-white px-5 py-3 font-bold text-navy hover:bg-[#e6f5fc]">Full ranking</button>
                   <a href="/" className="rounded-xl bg-[#009edf] px-6 py-3 font-black text-white shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]">Back to start</a>
                 </div>
               </div>
@@ -576,7 +580,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
 
       {/* Podium */}
       <section className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-between pt-10" style={{ paddingBottom: "5.5rem" }}>
-        <motion.h2 initial={{ opacity: 0, y: -30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+        <motion.h2 initial={reducedMotion ? false : { opacity: 0, y: -18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
           className="text-center text-3xl font-bold text-white drop-shadow-lg md:text-4xl">{subject}</motion.h2>
 
         <div style={{ gridTemplateColumns: `repeat(${Math.min(top.length, 3)}, 1fr)` }}
@@ -591,18 +595,13 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
             return (
               <motion.div
                 key={playerIdx}
-                initial={{ y: "100%", opacity: 0 }}
-                animate={visible ? { y: 0, opacity: 1 } : { y: "100%", opacity: 0 }}
-                transition={{ duration: isFirst ? 1.5 : 1, ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut" }}
+                initial={{ y: reducedMotion ? 0 : "100%", opacity: 0 }}
+                animate={{ y: visible || reducedMotion ? 0 : "100%", opacity: visible ? 1 : 0 }}
+                transition={{ duration: reducedMotion ? 0 : isFirst ? 1.5 : 1, ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut" }}
                 className={clsx("z-20 flex flex-col items-center gap-3", podiumHeights[playerIdx])}
                 style={{ zIndex: isFirst ? 30 : 20 - playerIdx }}
               >
-                <motion.div
-                  animate={apparition >= 5 ? { y: [0, -8, 0, -4, 0], scale: [1, 1.08, 1, 1.04, 1] } : {}}
-                  transition={{ duration: 3 + playerIdx * 0.5, repeat: Infinity, ease: "easeInOut", delay: playerIdx * 0.3 }}
-                >
-                  <PodiumAvatar player={player} size={avatarSizes[playerIdx]} delay={playerIdx * 0.5} />
-                </motion.div>
+                <PodiumAvatar player={player} size={avatarSizes[playerIdx]} first={isFirst} />
 
                 <motion.p
                   initial={{ opacity: 0 }}
@@ -620,8 +619,8 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                     {playerIdx + 1}
                   </div>
                   <motion.p
-                    animate={apparition >= 5 && isFirst ? { scale: [1, 1.1, 1] } : {}}
-                    transition={{ duration: 2, repeat: Infinity, ease: "easeInOut", delay: 2.5 }}
+                    animate={!reducedMotion && apparition >= 5 && isFirst ? { scale: [1, 1.1, 1] } : {}}
+                    transition={{ duration: 0.7, ease: "easeInOut" }}
                     className={clsx("font-bold text-white drop-shadow-lg", isFirst ? "text-2xl" : "text-xl")}
                   >
                     {player.points}<span className="ml-1 text-sm opacity-60">pts</span>
@@ -635,15 +634,15 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
 
       {/* Reaction buttons — bottom center */}
       <div className={clsx("fixed bottom-0 left-0 right-0 z-[150] flex justify-center pb-4 pt-2 pointer-events-none", apparition < 5 && "bg-gradient-to-t from-black/40 to-transparent")}>
-        <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }}
+        <motion.div initial={reducedMotion ? false : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 1.8, type: "spring", stiffness: 260, damping: 22 }}
           className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 rounded-[32px] bg-[#0c2233]/90 px-2.5 py-2 shadow-[0_8px_32px_rgba(0,0,0,0.35),0_2px_8px_rgba(0,0,0,0.25)] backdrop-blur-md max-w-[19rem] sm:max-w-none">
           {REACTIONS.map((r, i) => (
             <motion.button key={r.id}
-              initial={{ opacity: 0, y: 14, scale: 0.25 }}
+              initial={reducedMotion ? false : { opacity: 0, y: 14, scale: 0.5 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ delay: 2 + i * 0.06, type: "spring", stiffness: 320, damping: 20 }}
-              whileHover={{ scale: 1.15 }} whileTap={{ scale: 0.96 }}
+              whileHover={reducedMotion ? undefined : { scale: 1.1 }} whileTap={reducedMotion ? undefined : { scale: 0.96 }}
               onClick={() => fireReaction(r)}
               title={r.label} aria-label={r.label}
               className="flex h-12 w-12 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors">
@@ -664,7 +663,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
       <AnimatePresence>
         {showResultsBtn && apparition < 5 && (
           <motion.button
-            initial={{ opacity: 0, x: 60, scale: 0.8 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 60 }}
+            initial={reducedMotion ? false : { opacity: 0, x: 25, scale: 0.88 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={reducedMotion ? undefined : { opacity: 0, x: 16 }}
             transition={{ type: "spring", stiffness: 280, damping: 22 }}
             onClick={handleResultsClick}
             className="fixed bottom-5 right-4 z-[155] flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-2xl hover:brightness-110 active:scale-[0.96] transition-[filter,transform] border border-white/20">
@@ -682,7 +681,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
             className="fixed inset-0 z-[210] flex items-center justify-center bg-black/85 backdrop-blur-md"
           >
             <motion.div
-              initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.85, opacity: 0 }}
+              initial={reducedMotion ? false : { scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={reducedMotion ? { opacity: 0 } : { scale: 0.85, opacity: 0 }}
               transition={{ type: "spring", stiffness: 300, damping: 28 }}
               className="w-full max-w-sm mx-4 rounded-3xl bg-gray-900 border border-white/10 px-6 py-8 flex flex-col items-center gap-5 shadow-2xl"
               onClick={e => e.stopPropagation()}
@@ -728,7 +727,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         )}
         {showFeedback && feedbackSubmitted && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
+            initial={reducedMotion ? false : { opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
             transition={{ type: "spring", stiffness: 300, damping: 22 }}
             className="fixed inset-0 z-[210] flex items-center justify-center pointer-events-none"
           >
@@ -755,14 +754,14 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 onClick={() => setShowResultsPanel(false)}
               >
                 <motion.div
-                  initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
+                  initial={reducedMotion ? false : { y: "100%" }} animate={{ y: 0 }} exit={reducedMotion ? undefined : { y: "100%" }}
                   transition={{ type: "spring", stiffness: 300, damping: 30 }}
                   className="w-full rounded-t-3xl bg-gray-900 text-white px-6 py-10 flex flex-col items-center gap-4"
                   onClick={e => e.stopPropagation()}
                 >
                   <div className="h-10 w-10 rounded-full border-4 border-primary border-t-transparent animate-spin" />
                   <p className="text-white/70 text-sm font-medium">Waiting for results from server…</p>
-                  <button onClick={() => setShowResultsPanel(false)} className="mt-2 rounded-lg bg-white/10 px-5 py-2 text-sm font-semibold hover:bg-white/20">Fechar</button>
+                  <button onClick={() => setShowResultsPanel(false)} className="mt-2 rounded-lg bg-white/10 px-5 py-2 text-sm font-semibold hover:bg-white/20">Close</button>
                 </motion.div>
               </motion.div>
             )

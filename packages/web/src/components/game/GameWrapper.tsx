@@ -1,6 +1,7 @@
 "use client"
 
 import { STATUS, Status } from "@rahoot/common/types/game/status"
+import BrandLockup from "@rahoot/web/components/BrandLockup"
 import Loader from "@rahoot/web/components/Loader"
 import { Avatar, Kbd, Logo, Pill, ProgressDots, SurfaceProvider } from "@rahoot/web/components/game/ui"
 import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -97,7 +98,7 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
                       <ProgressDots current={questionStates.current} total={questionStates.total || 0} light={!tv} />
                     </>
                   ) : (
-                    <Logo dark={!tv} />
+                    tv ? <Logo /> : <BrandLockup />
                   )}
                 </div>
 

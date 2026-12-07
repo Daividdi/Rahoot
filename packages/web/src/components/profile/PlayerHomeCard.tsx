@@ -2,6 +2,7 @@
 import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 import { STATUS } from "@rahoot/common/types/game/status"
 
+import BrandLockup from "@rahoot/web/components/BrandLockup"
 import Button from "@rahoot/web/components/Button"
 import Input from "@rahoot/web/components/Input"
 import FieldFeedback from "@rahoot/web/components/FieldFeedback"
@@ -368,6 +369,9 @@ const PlayerHomeCard = () => {
 
   return (
     <div className="z-10 flex w-full max-w-[560px] flex-col overflow-hidden rounded-[20px] bg-white shadow-[0_20px_50px_-24px_rgba(12,34,51,.35)]">
+      <header className="flex min-h-12 items-center border-b border-[#dfe7ee] px-4">
+        <BrandLockup size="sm" />
+      </header>
       <div
         className="relative h-[258px] shrink-0"
         style={{

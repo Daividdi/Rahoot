@@ -4,7 +4,7 @@ import { Avatar, StageCard, useSurface } from "@rahoot/web/components/game/ui"
 import { useManagerStore } from "@rahoot/web/stores/manager"
 import { useQuestionStore } from "@rahoot/web/stores/question"
 import clsx from "clsx"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useEffect, useMemo, useState } from "react"
 
 const keyOf = (p: any) => p?.clientId || p?.id || p?.username
@@ -33,19 +33,20 @@ const updateStreaks = (gameId: string | null, oldList: any[], list: any[]) => {
   return streakBook.streak
 }
 
-const MoveChip = ({ d, onSun }: { d: number; onSun?: boolean }) => {
+const MoveChip = ({ d, onSun, reducedMotion }: { d: number; onSun?: boolean; reducedMotion: boolean | null }) => {
   if (d === 0) return <span className={clsx("w-14 shrink-0 text-center text-lg font-black", onSun ? "text-[#0c2233]/30" : "text-white/30")}>–</span>
   return (
     <motion.span
-      initial={{ opacity: 0, scale: 0.4 }}
+      initial={reducedMotion ? false : { opacity: 0, scale: 0.75 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ delay: 0.7, type: "spring", stiffness: 400, damping: 18 }}
       className={clsx(
-        "inline-flex w-14 shrink-0 items-center justify-center gap-0.5 rounded-full py-1 text-base font-black text-white shadow",
-        d > 0 ? "bg-[#12a150]" : "bg-[#d5233f]",
+        "chip min-w-14 shrink-0 justify-center gap-1 px-2 py-1 text-sm font-black tabular-nums shadow",
+        d > 0 ? "bg-[#c8f7c8] text-[#175b20]" : "bg-[#ffe3e7] text-[#941e38]",
       )}
     >
-      {d > 0 ? "▲" : "▼"}{Math.abs(d)}
+      <span aria-hidden="true">{d > 0 ? "🚀" : "↓"}</span>
+      <span>{d > 0 ? "+" : "−"}{Math.abs(d)}</span>
     </motion.span>
   )
 }
@@ -53,6 +54,7 @@ const MoveChip = ({ d, onSun }: { d: number; onSun?: boolean }) => {
 const Leaderboard = ({ data, isFinal = false }: any) => {
   const { oldLeaderboard, leaderboard } = data || {}
   const tv = useSurface() === "tv"
+  const reducedMotion = useReducedMotion()
   const { gameId } = useManagerStore()
   const { questionStates } = useQuestionStore()
   const [phase, setPhase] = useState<"old" | "new">("old")
@@ -60,7 +62,7 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
 
   useEffect(() => {
     if (!leaderboard) return
-    if (oldLeaderboard && oldLeaderboard.length && !isFinal) {
+    if (!reducedMotion && oldLeaderboard && oldLeaderboard.length && !isFinal) {
       setDisplayList(oldLeaderboard)
       setPhase("old")
       const timer = setTimeout(() => { setDisplayList(leaderboard); setPhase("new") }, 1400)
@@ -68,7 +70,7 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
     }
     setDisplayList(leaderboard)
     setPhase("new")
-  }, [leaderboard, oldLeaderboard, isFinal])
+  }, [leaderboard, oldLeaderboard, isFinal, reducedMotion])
 
   const streaks = useMemo(
     () => (tv ? updateStreaks(gameId, oldLeaderboard, leaderboard) : new Map<string, number>()),
@@ -93,13 +95,13 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
   const hot = rows.reduce((a: any, b: any) => (b.s > (a?.s || 0) ? b : a), null)
   const highlights = [
     hot && hot.s >= 2 && { icon: "🔥", text: `${hot.s} in a row`, who: hot.p.username },
-    climb && climb.d > 0 && { icon: "▲", text: `Biggest climb · +${climb.d} ${climb.d === 1 ? "place" : "places"}`, who: climb.p.username },
+    climb && climb.d > 0 && { icon: "🚀", text: `Biggest climb · +${climb.d} ${climb.d === 1 ? "place" : "places"}`, who: climb.p.username },
     gain && gain.gain > 0 && { icon: "★", text: `Best round · +${gain.gain} pts`, who: gain.p.username },
   ].filter(Boolean) as { icon: string; text: string; who: string }[]
 
   const list = (
     <div className="relative flex w-full flex-col gap-3">
-      <AnimatePresence mode="popLayout">
+      <AnimatePresence initial={false} mode="popLayout">
         {displayList.map((player: any, rank: number) => {
           const k = keyOf(player)
           const first = rank === 0
@@ -107,10 +109,10 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
           return (
             <motion.div
               key={k}
-              layout
-              initial={{ opacity: 0, x: -40 }}
+              layout={!reducedMotion}
+              initial={reducedMotion ? false : { opacity: 0, x: -22 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 40 }}
+              exit={reducedMotion ? undefined : { opacity: 0, x: 14 }}
               transition={{ layout: { type: "spring", stiffness: 90, damping: 17, mass: 1.1 }, opacity: { duration: 0.3 } }}
               className={clsx(
                 "flex w-full items-center gap-5 rounded-2xl px-6 py-4 font-extrabold",
@@ -119,7 +121,20 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
               style={{ fontSize: "clamp(1.3rem,1.55vw,2rem)" }}
             >
               <span className="w-10 text-center tabular-nums opacity-80">{rank + 1}</span>
-              <Avatar name={player.username || "?"} url={player.avatarUrl} size={first ? 58 : 50} />
+              <div className="relative">
+                <Avatar name={player.username || "?"} url={player.avatarUrl} size={first ? 58 : 50} />
+                {first && phase === "new" && (
+                  <motion.span
+                    aria-hidden="true"
+                    initial={reducedMotion ? false : { scale: 0.6, rotate: -22, y: -8 }}
+                    animate={{ scale: 1, rotate: -10, y: 0 }}
+                    transition={{ type: "spring", stiffness: 400, damping: 19 }}
+                    className="absolute -top-3 -right-2 text-2xl leading-none"
+                  >
+                    👑
+                  </motion.span>
+                )}
+              </div>
               <span className="min-w-0 flex-1 truncate">
                 {abbreviateName(player.username || "")}
                 {player.team && (
@@ -129,7 +144,7 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
               {tv && phase === "new" && s >= 2 && (
                 <span className={clsx("inline-flex items-center gap-1 text-lg font-black", first ? "text-[#b3470b]" : "text-[#ffb020]")}>🔥{s}</span>
               )}
-              {phase === "new" && !isFinal && <MoveChip d={moveOf(player, rank)} onSun={first} />}
+              {phase === "new" && !isFinal && <MoveChip d={moveOf(player, rank)} onSun={first} reducedMotion={reducedMotion} />}
               <span className="w-[7.5rem] text-right tabular-nums">{player.points || 0}</span>
             </motion.div>
           )
@@ -160,6 +175,12 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
           <p className="mb-5 text-center text-sm font-extrabold tracking-[.25em] text-white/70">LEADERBOARD</p>
           {teams}
           {list}
+          {climb && phase === "new" && (
+            <p className="mt-4 text-center text-sm font-semibold text-white/85">
+              <span aria-hidden="true" className="mr-1">🚀</span>
+              {abbreviateName(climb.p.username || "")} moved up {climb.d} {climb.d === 1 ? "spot" : "spots"}!
+            </p>
+          )}
         </StageCard>
       </section>
     )
@@ -180,7 +201,7 @@ const Leaderboard = ({ data, isFinal = false }: any) => {
           {phase === "new" && highlights.length > 0 ? highlights.map((h, i) => (
             <motion.div
               key={h.text}
-              initial={{ opacity: 0, y: 12 }}
+              initial={reducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.9 + i * 0.25 }}
               className="flex items-center gap-4"
