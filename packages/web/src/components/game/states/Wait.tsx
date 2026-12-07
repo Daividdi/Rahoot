@@ -36,19 +36,13 @@ const WAIT_REACTIONS = [
 ]
 
 const Wait = ({ data: { text } }: Props) => {
-  const { socket } = useSocket()
+  const { socket, isConnected } = useSocket()
   const { gameId, player } = usePlayerStore()
   const [players, setPlayers] = useState<RoomPlayer[]>([])
   const [bubbles, setBubbles] = useState<ReactionBubble[]>([])
   const bubbleCounter = useRef(0)
   const THROTTLE_MS = 1200
   const lastReactAt = useRef(0)
-
-  // On mount, request current player list
-  useEffect(() => {
-    if (!socket || !gameId) return
-    ;(socket as any).emit("player:getRoomPlayers", { gameId })
-  }, [socket, gameId])
 
   // Listen for room player list + waiting reactions via direct socket.on (custom events)
   useEffect(() => {
@@ -74,6 +68,11 @@ const Wait = ({ data: { text } }: Props) => {
     }
   }, [socket])
 
+  useEffect(() => {
+    if (!socket || !gameId || !isConnected) return
+    ;(socket as any).emit("player:getRoomPlayers", { gameId })
+  }, [socket, gameId, isConnected])
+
   const fireReaction = (r: typeof WAIT_REACTIONS[0]) => {
     const now = Date.now()
     if (now - lastReactAt.current < THROTTLE_MS) return
@@ -82,9 +81,8 @@ const Wait = ({ data: { text } }: Props) => {
     ;(socket as any).emit("player:waitingReaction", { gameId, emoji: r.emoji, label: r.label })
   }
 
-  const meUsername = player?.username?.toLowerCase() ?? ""
-  const others = players.filter((p) => p.username.toLowerCase() !== meUsername)
-  const me = players.find((p) => p.username.toLowerCase() === meUsername)
+  const me = players.find((p) => socket?.id ? p.id === socket.id : p.username === player?.username)
+  const others = players.filter((p) => p.id !== me?.id)
   const inGame = /result|answer|question|next/i.test(text)
   const locked = /to answer/i.test(text)
 
@@ -127,9 +125,9 @@ const Wait = ({ data: { text } }: Props) => {
       </div>
 
       {others.length > 0 && (
-        <div className="mt-6 flex max-w-3xl flex-wrap justify-center gap-2">
+        <ul aria-label="Other players in the room" className="mt-6 flex max-w-3xl flex-wrap justify-center gap-2">
           {others.slice(0, 24).map((p, i) => (
-            <motion.span
+            <motion.li
               key={p.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -138,10 +136,10 @@ const Wait = ({ data: { text } }: Props) => {
             >
               <Avatar name={p.username} url={p.avatarUrl} size={26} />
               {p.username.split(" ")[0]}
-            </motion.span>
+            </motion.li>
           ))}
-          {others.length > 24 && <Pill light>+{others.length - 24}</Pill>}
-        </div>
+          {others.length > 24 && <li><Pill light>+{others.length - 24}</Pill></li>}
+        </ul>
       )}
 
       {/* Reactions */}

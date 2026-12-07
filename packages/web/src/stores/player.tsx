@@ -15,8 +15,8 @@ type PlayerStore<T> = {
   setGameId: (_gameId: string | null) => void
 
   setPlayer: (_state: PlayerState) => void
-  login: (_gameId: string) => void
-  join: (_username: string) => void
+  login: (_username: string) => void
+  join: (_gameId: string, _username?: string) => void
   updatePoints: (_points: number) => void
 
   setStatus: <K extends keyof T>(_name: K, _data: T[K]) => void
@@ -41,12 +41,7 @@ export const usePlayerStore = create<PlayerStore<StatusDataMap>>((set) => ({
       player: { ...state.player, username },
     })),
 
-  join: (gameId) => {
-    set((state) => ({
-      gameId,
-      player: { ...state.player, points: 0 },
-    }))
-  },
+  join: (gameId, username) => set({ gameId, player: { username, points: 0 } }),
 
   updatePoints: (points) =>
     set((state) => ({

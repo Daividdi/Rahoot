@@ -21,10 +21,8 @@ const Home = () => {
     toast.error(message)
   })
 
-  // Once a PIN has been accepted, `player` is set and we switch to the
-  // in-game identity screen (avatar picker + "let's go"). Until then, show
-  // the new Home/Profile card with inline PIN entry.
-  if (player) {
+  // Only a room join that still needs an identity opens the avatar picker.
+  if (player && !player.username) {
     return <Username />
   }
 

@@ -92,8 +92,7 @@ const buildAvatarUrl = (seed: string, skin: string, hair: string, hairColor: str
 }
 
 // Shared with the solo page. A remembered name only counts when the AD account it came
-// from was remembered with it; a name saved before accounts were stored (or typed by hand)
-// is dropped, so the player signs in with AD once and gets the AD name back.
+// from was remembered with it. Older entries without an account require a new sign-in.
 const ACCOUNT_KEY = "rahoot_v2_account"
 function getStoredRealName(): string {
   try {
@@ -103,8 +102,6 @@ function getStoredRealName(): string {
       const l = localStorage.getItem(STORAGE_KEY) || ""
       if (l && localStorage.getItem(ACCOUNT_KEY)) return l
     }
-    sessionStorage.removeItem(STORAGE_KEY)
-    localStorage.removeItem(STORAGE_KEY)
     return ""
   } catch { return "" }
 }

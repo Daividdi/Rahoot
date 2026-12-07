@@ -14,6 +14,7 @@ import Link from "next/link"
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
 
 const STORAGE_KEY = "rahoot_v2_name"
+const ACCOUNT_KEY = "rahoot_v2_account"
 const KEEP_KEY    = "rahoot_keep_logged"
 const AVATAR_KEY  = "rahoot_avatar_cfg"
 const FAV_3D_KEY  = "rahoot_avatar_3d_id"
@@ -69,22 +70,34 @@ type ProfilePayload = {
 function getStoredName(): string {
   try {
     const s = sessionStorage.getItem(STORAGE_KEY)
-    if (s) return s
-    if (localStorage.getItem(KEEP_KEY) === "1") return localStorage.getItem(STORAGE_KEY) || ""
+    if (s && sessionStorage.getItem(ACCOUNT_KEY)) return s
+    if (localStorage.getItem(KEEP_KEY) === "1" && localStorage.getItem(ACCOUNT_KEY)) {
+      return localStorage.getItem(STORAGE_KEY) || ""
+    }
     return ""
   } catch { return "" }
 }
-function saveStoredName(name: string, keep: boolean): void {
+function saveStoredName(name: string, account: string, keep: boolean): void {
   try {
     sessionStorage.setItem(STORAGE_KEY, name)
-    if (keep) { localStorage.setItem(STORAGE_KEY, name); localStorage.setItem(KEEP_KEY, "1") }
-    else       { localStorage.removeItem(STORAGE_KEY);    localStorage.removeItem(KEEP_KEY) }
+    sessionStorage.setItem(ACCOUNT_KEY, account)
+    if (keep) {
+      localStorage.setItem(STORAGE_KEY, name)
+      localStorage.setItem(ACCOUNT_KEY, account)
+      localStorage.setItem(KEEP_KEY, "1")
+    } else {
+      localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(ACCOUNT_KEY)
+      localStorage.removeItem(KEEP_KEY)
+    }
   } catch {}
 }
 function clearStoredName(): void {
   try {
     sessionStorage.removeItem(STORAGE_KEY)
+    sessionStorage.removeItem(ACCOUNT_KEY)
     localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(ACCOUNT_KEY)
     localStorage.removeItem(KEEP_KEY)
   } catch {}
 }
@@ -137,14 +150,13 @@ const getStoredAvatarUrl = (): string => {
 
 const PlayerHomeCard = () => {
   const { socket, isConnected } = useSocket()
-  const { join, login, setStatus } = usePlayerStore()
+  const { join, setStatus } = usePlayerStore()
   const router = useRouter()
-  const pendingGameIdRef = useRef<string | null>(null)
+  const pendingRoomRef = useRef<{ gameId: string; username?: string } | null>(null)
   const searchParams = useSearchParams()
   const hasAutoJoinedRef = useRef(false)
 
   const [storedName, setStoredName] = useState<string | null>(null)  // null = loading
-  const [registerName, setRegisterName] = useState("")
   const [profile, setProfile] = useState<ProfilePayload | null>(null)
   const [profileLoading, setProfileLoading] = useState(false)
 
@@ -186,29 +198,31 @@ const PlayerHomeCard = () => {
     ;(socket as any).emit("player:getProfile", { realName: storedName })
   }, [socket, isConnected, storedName])
 
-  useEvent("game:successRoom" as any, (gId: string) => {
-    const name = getStoredName()
+  const loginToRoom = (gameId: string, name: string) => {
+    const username = abbreviateName(name)
+    const data = { username, realName: name, avatarUrl: getStoredAvatarUrl() }
+    pendingRoomRef.current = { gameId, username }
+    socket?.emit("player:login", { gameId, data })
+  }
+
+  useEvent("game:successRoom", (gameId) => {
+    const name = storedName || getStoredName()
     if (name) {
-      const url = getStoredAvatarUrl()
-      pendingGameIdRef.current = gId
-      ;(socket as any)?.emit("player:login", {
-        gameId: gId,
-        data: { username: abbreviateName(name), realName: name, avatarUrl: url },
-      })
+      loginToRoom(gameId, name)
     } else {
-      join(gId)
+      // A direct PIN link can resolve before the player signs in.
+      pendingRoomRef.current = { gameId }
     }
   })
 
-  useEvent("game:successJoin" as any, (gId: string) => {
-    if (!pendingGameIdRef.current) return
-    const name = getStoredName()
+  useEvent("game:successJoin", (gameId) => {
+    const pendingRoom = pendingRoomRef.current
+    if (pendingRoom?.gameId !== gameId || !pendingRoom.username) return
+    pendingRoomRef.current = null
     try { sessionStorage.removeItem("rahoot_streak") } catch {}
-    join(pendingGameIdRef.current)
-    login(abbreviateName(name || ""))
-    setStatus(STATUS.WAIT as any, { text: "Waiting for the game to start..." } as any)
-    pendingGameIdRef.current = null
-    router.replace(`/game/${gId}`)
+    join(gameId, pendingRoom.username)
+    setStatus(STATUS.WAIT, { text: "Waiting for the game to start..." })
+    router.replace(`/game/${gameId}`)
   })
 
   // Custom profile handler (not in typed events yet)
@@ -221,13 +235,6 @@ const PlayerHomeCard = () => {
     ;(socket as any).on("player:profile", handler)
     return () => { (socket as any).off("player:profile", handler) }
   }, [socket])
-
-  const handleRegister = useCallback(() => {
-    const n = registerName.trim()
-    if (!n) return
-    saveStoredName(n, false)
-    setStoredName(n)
-  }, [registerName])
 
   const handleJoin = useCallback(() => {
     const code = pin.trim()
@@ -256,9 +263,11 @@ const PlayerHomeCard = () => {
           setAuthLoading(false)
           if (err) { setAuthError("Request timed out. Check your connection."); return }
           if (result?.ok) {
-            saveStoredName(result.fullName, keepLoggedIn)
+            saveStoredName(result.fullName, result.account, keepLoggedIn)
             setStoredName(result.fullName)
             setAvatarUrl(getStoredAvatarUrl())
+            const pendingRoom = pendingRoomRef.current
+            if (pendingRoom && !pendingRoom.username) loginToRoom(pendingRoom.gameId, result.fullName)
           } else {
             setAuthError(result?.error || "Authentication failed")
             setLdapPass("")
@@ -359,7 +368,7 @@ const PlayerHomeCard = () => {
         />
         {/* Not you? overlay */}
         <button
-          onClick={() => { clearStoredName(); setStoredName(""); setProfile(null); setLdapUser(""); setLdapPass(""); setAuthError(""); setKeepLoggedIn(false) }}
+          onClick={() => { pendingRoomRef.current = null; clearStoredName(); setStoredName(""); setProfile(null); setLdapUser(""); setLdapPass(""); setAuthError(""); setKeepLoggedIn(false) }}
           className="absolute right-3 top-3 rounded-full bg-white/75 px-3.5 py-2 text-sm font-semibold text-gray-400 shadow-sm backdrop-blur-sm transition-colors hover:bg-white hover:text-primary"
           title="Switch user"
         >

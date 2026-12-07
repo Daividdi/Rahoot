@@ -17,6 +17,7 @@ import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import { useQuestionStore } from "@rahoot/web/stores/question"
 import { useParams, useRouter } from "next/navigation"
+import { useEffect } from "react"
 import toast from "react-hot-toast"
 
 const PLAYER_STATES = new Set([
@@ -38,12 +39,6 @@ const Game = () => {
   const { gameId: gameIdParam }: { gameId?: string } = useParams()
   const { status, setPlayer, setGameId, setStatus, reset } = usePlayerStore()
   const { setQuestionStates } = useQuestionStore()
-
-  useEvent("connect", () => {
-    if (gameIdParam) {
-      socket?.emit("player:reconnect", { gameId: gameIdParam })
-    }
-  })
 
   useEvent(
     "player:successReconnect",
@@ -67,6 +62,23 @@ const Game = () => {
     setQuestionStates(null)
     toast.error(message)
   })
+
+  useEffect(() => {
+    if (!socket || !gameIdParam) {
+      return undefined
+    }
+
+    const syncGame = () => socket.emit("player:reconnect", { gameId: gameIdParam })
+    socket.on("connect", syncGame)
+    // The home page may have joined on this socket before the game mounted.
+    if (socket.connected) {
+      syncGame()
+    }
+
+    return () => {
+      socket.off("connect", syncGame)
+    }
+  }, [socket, gameIdParam])
 
   if (!gameIdParam) {
     return null
@@ -108,12 +120,14 @@ const Game = () => {
     case STATUS.SHOW_LEADERBOARD:
       component = <Leaderboard data={status.data} />
       break
+
     case STATUS.REVIEW_QUESTIONS:
       component = <ReviewQuestions data={status.data} />
       break
   }
 
   const lobby = status?.name === STATUS.WAIT && !/answer|result|question|next/i.test(String((status.data as any)?.text || ""))
+
   return <GameWrapper statusName={status?.name} lobby={lobby}>{component}</GameWrapper>
 }
 
