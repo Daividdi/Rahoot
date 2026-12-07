@@ -82,9 +82,9 @@
 .segmented {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 4px;
-  border-radius: var(--radius-field, 14px);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
   background: #edf4f8;
   box-shadow: inset 0 2px 3px rgb(0 63 92 / 8%);
 }
@@ -92,11 +92,11 @@
 .segment {
   position: relative;
   isolation: isolate;
-  min-height: 36px;
-  padding: 5px 12px;
-  border-radius: 10px;
+  min-height: 32px;
+  padding: 4px 16px;
+  border-radius: 999px;
   color: #496375;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -317,4 +317,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .columnBar, .rowBar { animation: none; }
+}
+
+.segment:focus-visible {
+  outline: 3px solid #ffd60a;
+  outline-offset: 2px;
 }

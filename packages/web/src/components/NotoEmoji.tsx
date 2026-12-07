@@ -12,7 +12,10 @@ const CODES: Record<string, string> = {
   "⚡": "26a1", "✅": "2705", "💪": "1f4aa", "✨": "2728", "👀": "1f440",
   "🔥": "1f525", "🚀": "1f680", "😎": "1f60e", "🤔": "1f914", "⏳": "23f3",
   "💯": "1f4af", "🙌": "1f64c", "⭐": "2b50", "🌟": "1f31f",
+  "🇧🇷": "1f1e7_1f1f7", "🇲🇾": "1f1f2_1f1fe", "🇨🇳": "1f1e8_1f1f3",
 }
+// Noto draws these but does not animate them: still SVG only.
+const STILL_ONLY = new Set(["1f1e7_1f1f7", "1f1f2_1f1fe", "1f1e8_1f1f3"])
 
 export const hasNotoEmoji = (emoji: string) => Object.hasOwn(CODES, emoji)
 
@@ -41,6 +44,7 @@ export default function NotoEmoji({
   }, [play])
 
   function start() {
+    if (STILL_ONLY.has(code)) return
     try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return } catch {}
     setRun(n => n + 1)
   }

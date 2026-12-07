@@ -404,7 +404,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
       const d = new Date(); const dow = d.getDay()
       d.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1) + pOffset * 7); d.setHours(0,0,0,0)
       const end = new Date(d); end.setDate(end.getDate() + 6)
-      return `${mn[d.getMonth()]} ${d.getDate()} – ${mn[end.getMonth()]} ${end.getDate()}`
+      return d.getMonth() === end.getMonth()
+        ? `${mn[d.getMonth()]} ${d.getDate()} – ${end.getDate()}, ${end.getFullYear()}`
+        : `${mn[d.getMonth()]} ${d.getDate()} – ${mn[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`
     }
     return "All time"
   }, [pFilter, pOffset])
@@ -1152,77 +1154,64 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
         {/* ── Inline filter bar ────────────────────────────────────────────── */}
         {activeView !== "team" && (
-          <div className="shrink-0 flex items-center gap-2 px-4 py-2 border-b border-gray-100 bg-white flex-wrap">
+          <div className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-[#e6edf3] bg-white px-6 py-3">
             {/* Leaderboard shows all regions side by side and has no author concept,
                 so it only gets the shared period controls */}
-            {activeView !== "leaderboard" && (["all","BR","MY","CN"] as RFilter[]).map(r => {
-              const cnt = r === "all" ? regionStats.BR.q + regionStats.MY.q + regionStats.CN.q : regionStats[r]?.q ?? 0
-              return (
-                <button key={r} onClick={() => setRFilter(r)} className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold", rFilter === r ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>
-                  {r === "all" ? `All (${cnt})` : `${r} (${cnt})`}
-                </button>
-              )
-            })}
+            {activeView !== "leaderboard" && (
+              <div role="group" aria-label="Region" className="flex items-center gap-1.5">
+                {(["all","BR","MY","CN"] as RFilter[]).map(r => {
+                  const cnt = r === "all" ? regionStats.BR.q + regionStats.MY.q + regionStats.CN.q : regionStats[r]?.q ?? 0
+                  const on = rFilter === r
+                  return (
+                    <button key={r} type="button" onClick={() => setRFilter(r)} aria-pressed={on}
+                      className={clsx("flex h-9 items-center gap-2 rounded-full border-2 pr-3.5 pl-2.5 text-sm font-bold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#ffd60a]",
+                        on ? "border-[#005f8a] bg-[#005f8a] text-white" : "border-[#e6edf3] bg-white text-[#385568] hover:border-[#bfe6f7] hover:bg-[#f5fbfe]")}>
+                      <NotoEmoji emoji={r === "BR" ? "🇧🇷" : r === "MY" ? "🇲🇾" : r === "CN" ? "🇨🇳" : "✨"} size={18} />
+                      {r === "all" ? "All" : r}
+                      <span className={clsx("rounded-full px-1.5 text-xs font-extrabold tabular-nums", on ? "bg-white/20" : "bg-[#eef3f7] text-[#5d7182]")}>{cnt}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
             {activeView !== "quizzes" && (<>
-              {activeView !== "leaderboard" && <div className="w-px h-4 bg-gray-200 mx-0.5"/>}
-              {/* All time */}
-              <button
-                onClick={() => { setPFilter("all"); setPOffset(0) }}
-                className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold", pFilter === "all" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
-              >
-                All time
-              </button>
-
-              {/* Month nav */}
-              <div className={clsx("flex items-center rounded-full overflow-hidden border transition-colors", pFilter === "month" ? "border-primary" : "border-gray-200")}>
-                <button
-                  onClick={() => { setPFilter("month"); setPOffset(p => p - 1) }}
-                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "month" ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
-                  style={{ minWidth: 20 }}
-                >‹</button>
-                <button
-                  onClick={() => { setPFilter("month"); setPOffset(0) }}
-                  className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", pFilter === "month" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
-                  style={{ minWidth: 64 }}
-                >
-                  {pFilter === "month" ? pLabel : "Month"}
-                </button>
-                <button
-                  onClick={() => { setPFilter("month"); setPOffset(p => Math.min(p + 1, 0)) }}
-                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "month" && pOffset < 0 ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
-                  disabled={pFilter !== "month" || pOffset >= 0}
-                  style={{ minWidth: 20 }}
-                >›</button>
-              </div>
-
-              {/* Week nav */}
-              <div className={clsx("flex items-center rounded-full overflow-hidden border transition-colors", pFilter === "week" ? "border-primary" : "border-gray-200")}>
-                <button
-                  onClick={() => { setPFilter("week"); setPOffset(p => p - 1) }}
-                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "week" ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
-                  style={{ minWidth: 20 }}
-                >‹</button>
-                <button
-                  onClick={() => { setPFilter("week"); setPOffset(0) }}
-                  className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", pFilter === "week" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
-                  style={{ minWidth: 90 }}
-                >
-                  {pFilter === "week" ? pLabel : "Week"}
-                </button>
-                <button
-                  onClick={() => { setPFilter("week"); setPOffset(p => Math.min(p + 1, 0)) }}
-                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "week" && pOffset < 0 ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
-                  disabled={pFilter !== "week" || pOffset >= 0}
-                  style={{ minWidth: 20 }}
-                >›</button>
-              </div>
-              {activeView !== "leaderboard" && (<>
-                <div className="w-px h-4 bg-gray-200 mx-0.5"/>
-                <select value={aFilter} onChange={e => setAFilter(e.target.value)} aria-label="Filter by quiz author" className="input-chunky bg-gray-50 px-2 py-1 text-xs font-semibold text-[#496375] cursor-pointer">
-                  <option value="all">All authors</option>
-                  {authors.map(a => <option key={a} value={a}>{a}</option>)}
-                </select>
-              </>)}
+              {activeView !== "leaderboard" && <span aria-hidden="true" className="h-7 w-px bg-[#e6edf3]" />}
+              <SegmentedControl
+                label="Period"
+                value={pFilter}
+                onChange={(v) => { setPFilter(v as PFilter); setPOffset(0) }}
+                options={[{ id: "all", label: "All time" }, { id: "month", label: "Month" }, { id: "week", label: "Week" }] as { id: PFilter; label: string }[]}
+              />
+              {pFilter !== "all" && (
+                <div role="group" aria-label={pFilter === "month" ? "Choose month" : "Choose week"} className="flex items-center gap-2">
+                  <button type="button" onClick={() => setPOffset(p => p - 1)}
+                    aria-label={pFilter === "month" ? "Previous month" : "Previous week"}
+                    className="grid size-9 place-items-center rounded-full border-2 border-[#e6edf3] bg-white text-[#005f8a] transition-colors hover:border-[#009edf] hover:bg-[#e6f5fc] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#ffd60a]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <span aria-live="polite" className={clsx("text-center text-sm font-extrabold text-[#0c2233] tabular-nums", pFilter === "week" ? "min-w-[11.5rem]" : "min-w-[7.5rem]")}>
+                    {pLabel}{pOffset === 0 && <span className="ml-1.5 rounded-full bg-[#fff6cc] px-1.5 py-0.5 text-[11px] font-extrabold text-[#6c4500]">now</span>}
+                  </span>
+                  <button type="button" onClick={() => setPOffset(p => Math.min(p + 1, 0))} disabled={pOffset >= 0}
+                    aria-label={pFilter === "month" ? "Next month" : "Next week"}
+                    className="grid size-9 place-items-center rounded-full border-2 border-[#e6edf3] bg-white text-[#005f8a] transition-colors hover:border-[#009edf] hover:bg-[#e6f5fc] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#ffd60a] disabled:cursor-not-allowed disabled:border-[#eef3f7] disabled:bg-[#f5f8fb] disabled:text-[#c3d0da] disabled:hover:bg-[#f5f8fb]">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
+                </div>
+              )}
+              {activeView !== "leaderboard" && (
+                <label className="ml-auto flex items-center gap-2 text-sm font-bold text-[#5d7182]">
+                  Author
+                  <span className="relative">
+                    <select value={aFilter} onChange={e => setAFilter(e.target.value)} aria-label="Filter by quiz author"
+                      className="h-9 min-w-[10rem] cursor-pointer appearance-none rounded-full border-2 border-[#e6edf3] bg-white pr-9 pl-4 text-sm font-bold text-[#0c2233] transition-colors hover:border-[#bfe6f7] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#ffd60a]">
+                      <option value="all">All authors</option>
+                      {authors.map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                    <svg className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#5d7182]" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                </label>
+              )}
             </>)}
           </div>
         )}
