@@ -2,7 +2,7 @@
 import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 
 import { ManagerStatusDataMap } from "@rahoot/common/types/game/status"
-import useScreenSize from "@rahoot/web/hooks/useScreenSize"
+import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
 import {
   SFX_PODIUM_FIRST,
   SFX_PODIUM_SECOND,
@@ -11,9 +11,8 @@ import {
 } from "@rahoot/web/utils/constants"
 import clsx from "clsx"
 import { useEffect, useState, useRef } from "react"
-import ReactConfetti from "react-confetti"
 import useSound from "use-sound"
-import { motion, AnimatePresence } from "motion/react"
+import { motion, AnimatePresence, useReducedMotion } from "motion/react"
 import { Avatar, Logo, Pill } from "@rahoot/web/components/game/ui"
 
 import { useRouter } from "next/navigation"
@@ -37,7 +36,7 @@ type Particle = {
 
 const Podium = ({ data: { subject, top, questions } }: Props) => {
   const [apparition, setApparition] = useState(0)
-  const { width, height } = useScreenSize()
+  const reduceMotion = useReducedMotion()
 
   const router = useRouter()
   const { socket } = useSocket()
@@ -169,8 +168,8 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
             <motion.div
               key={p.id}
               style={{ position: "absolute", bottom: 100, left: `${p.x}%`, willChange: "transform, opacity" }}
-              initial={{ y: 0, opacity: 1, scale: 0.5, x: 0, rotate: -15 }}
-              animate={{
+              initial={reduceMotion ? false : { y: 0, opacity: 1, scale: 0.5, x: 0, rotate: -15 }}
+              animate={reduceMotion ? { opacity: [1, 1, 0] } : {
                 y: -740,
                 opacity: [1, 1, 1, 0.7, 0],
                 scale: [0.5, 1.3, 1.1, 0.9, 0.7],
@@ -178,7 +177,7 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
                 rotate: 15,
               }}
               exit={{}}
-              transition={{ duration: 3.8, delay: p.delay, ease: [0.2, 0.8, 0.3, 1] }}
+              transition={{ duration: reduceMotion ? 1.6 : 3.8, delay: p.delay, ease: [0.2, 0.8, 0.3, 1] }}
             >
               {p.url.startsWith("/") ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -192,10 +191,12 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
       </div>
 
       {apparition >= 5 && (
-        <ReactConfetti width={width} height={height} className="h-full w-full" numberOfPieces={300} recycle={true} colors={["#ffd60a", "#009edf", "#e21b3c", "#26890c", "#ffffff"]} />
+        <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden">
+          <CelebrationBurst size={2.6} />
+        </div>
       )}
 
-      {apparition >= 3 && top.length >= 3 && (
+      {!reduceMotion && apparition >= 3 && top.length >= 3 && (
         <div className="pointer-events-none absolute min-h-dvh w-full overflow-hidden">
           <div className="spotlight"></div>
         </div>

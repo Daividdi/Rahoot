@@ -3,10 +3,11 @@ import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 
 import { Player } from "@rahoot/common/types/game"
 import { ManagerStatusDataMap } from "@rahoot/common/types/game/status"
-import { Avatar, Kbd, Logo, Pill } from "@rahoot/web/components/game/ui"
+import BrandLockup from "@rahoot/web/components/BrandLockup"
+import { Avatar, initials, Kbd, Pill } from "@rahoot/web/components/game/ui"
 import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useManagerStore } from "@rahoot/web/stores/manager"
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { useEffect, useRef, useState } from "react"
 import QRCode from "react-qr-code"
 
@@ -14,20 +15,27 @@ type Props = {
   data: ManagerStatusDataMap["SHOW_ROOM"]
 }
 
-type Bubble = { id: number; username: string; avatarUrl: string | null; emoji: string; x: number }
-const MAX_BUBBLES = 10
+type Bubble = { id: number; username: string; emoji: string; x: number }
+type Arrival = { id: string; text: string; time: number }
+type WaitingReaction = { username: string; emoji: string }
+
+const REACTION_LANES = [12, 76, 30, 62, 46]
+const REACTION_LIFETIME_MS = 3000
 const BUBBLE_GAP_MS = 250
+const JOIN_GREETINGS = ["joined 🎉", "is here! ✨", "is ready to play 🚀", "just landed ⚡"]
+const WAIT_DOTS = ["bg-[#ffd60a]", "bg-[#74dcff]", "bg-white"]
+const POP = { type: "spring", stiffness: 390, damping: 22 } as const
 
 const Room = ({ data: { inviteCode } }: Props) => {
-  const { gameId } = useManagerStore()
+  const { gameId, players } = useManagerStore()
   const { socket, webUrl } = useSocket()
-  const { players } = useManagerStore()
+  const reduceMotion = useReducedMotion()
   const [playerList, setPlayerList] = useState<Player[]>(players)
   const [totalPlayers, setTotalPlayers] = useState(players.length)
   const displayUrl = String(webUrl || "").replace(/^https?:\/\//, "").replace(/\/$/, "")
   const [teamCounts, setTeamCounts] = useState({ teamA: 0, teamB: 0 })
-  const [arrivals, setArrivals] = useState<number[]>([])
-  const [now, setNow] = useState(Date.now())
+  const [arrivals, setArrivals] = useState<Arrival[]>([])
+  const [now, setNow] = useState(Date.now)
   const [bubbles, setBubbles] = useState<Bubble[]>([])
   const bubbleId = useRef(0)
   const lastBubble = useRef(0)
@@ -44,7 +52,11 @@ const Room = ({ data: { inviteCode } }: Props) => {
       ...prev.filter((p) => p.id !== player.id && p.clientId !== player.clientId),
       player,
     ])
-    setArrivals((a) => [...a.filter((t) => Date.now() - t < 15000), Date.now()])
+    const time = Date.now()
+    const firstName = player.username?.trim().split(/\s+/)[0] || "A player"
+    const greeting = JOIN_GREETINGS[Math.floor(Math.random() * JOIN_GREETINGS.length)]
+    const arrival = { id: player.id, text: `${firstName} ${greeting}`, time }
+    setArrivals((previous) => [...previous.filter((item) => time - item.time < 15000), arrival])
   })
 
   useEvent("manager:removePlayer", (playerId) => {
@@ -67,20 +79,29 @@ const Room = ({ data: { inviteCode } }: Props) => {
     setPlayerList(prev => prev.map(p => p.id === playerId ? { ...p, team } as any : p))
   })
 
-  // Players' waiting-room reactions float up on the TV. Bursts are thinned out
-  // and only the last few stay on screen, so the PIN is never covered for long.
+  // Keep bursts below the PIN and expire them if the host leaves the lobby.
   useEffect(() => {
     if (!socket) return
-    const onReaction = ({ username, avatarUrl, emoji }: any) => {
-      const t = Date.now()
-      if (t - lastBubble.current < BUBBLE_GAP_MS) return
-      lastBubble.current = t
-      const b: Bubble = { id: ++bubbleId.current, username, avatarUrl, emoji, x: 30 + Math.random() * 40 }
-      setBubbles((prev) => [...prev.slice(-(MAX_BUBBLES - 1)), b])
-      setTimeout(() => setBubbles((prev) => prev.filter((x) => x.id !== b.id)), 4200)
+    const timers = new Set<number>()
+    const onReaction = ({ username, emoji }: WaitingReaction) => {
+      if (typeof username !== "string" || typeof emoji !== "string" || !emoji || emoji.length > 16) return
+      const time = Date.now()
+      if (time - lastBubble.current < BUBBLE_GAP_MS) return
+      lastBubble.current = time
+      const id = ++bubbleId.current
+      const burst = { id, username, emoji, x: REACTION_LANES[(id - 1) % REACTION_LANES.length] }
+      setBubbles((previous) => [...previous.slice(1 - REACTION_LANES.length), burst])
+      const timer = window.setTimeout(() => {
+        setBubbles((previous) => previous.filter((bubble) => bubble.id !== id))
+        timers.delete(timer)
+      }, REACTION_LIFETIME_MS)
+      timers.add(timer)
     }
     ;(socket as any).on("game:waitingReaction", onReaction)
-    return () => { (socket as any).off("game:waitingReaction", onReaction) }
+    return () => {
+      ;(socket as any).off("game:waitingReaction", onReaction)
+      timers.forEach((timer) => window.clearTimeout(timer))
+    }
   }, [socket])
 
   const handleKick = (playerId: string) => () => {
@@ -94,35 +115,47 @@ const Room = ({ data: { inviteCode } }: Props) => {
     if (gameId) socket?.emit("manager:startGame", { gameId })
   }
 
-  const recent = Math.min(arrivals.filter((t) => now - t < 15000).length, Math.max(totalPlayers, playerList.length))
+  const recent = Math.min(arrivals.filter((arrival) => now - arrival.time < 15000).length, Math.max(totalPlayers, playerList.length))
+  const latest = arrivals.at(-1)
+  const greeting = latest && now - latest.time < 5000 ? latest : null
   const pin = String(inviteCode || "")
   const pinShown = pin.length === 6 ? `${pin.slice(0, 3)} ${pin.slice(3)}` : pin
   const count = Math.max(totalPlayers, playerList.length)
 
   return (
     <section className="relative flex w-full flex-1 flex-col px-[3vw] pt-6 pb-8">
-      {/* reactions */}
-      <div className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
-        <AnimatePresence>
-          {bubbles.map((b) => (
-            <motion.div
-              key={b.id}
-              className="absolute bottom-[19vh] flex items-center gap-2 rounded-full bg-[#0c2233]/85 py-1.5 pr-4 pl-1.5 shadow-2xl ring-1 ring-white/15"
-              style={{ left: `${b.x}%` }}
-              initial={{ y: 40, opacity: 0, scale: 0.7 }}
-              animate={{ y: -140, opacity: [0, 1, 1, 0], scale: [0.7, 1.1, 1, 0.95] }}
-              transition={{ duration: 4, ease: [0.2, 0.8, 0.3, 1] }}
-            >
-              <Avatar name={b.username} url={b.avatarUrl} size={34} />
-              <span className="max-w-[10rem] truncate text-base font-bold">{abbreviateName(b.username)}</span>
-              <span className="text-4xl leading-none">{b.emoji}</span>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+      <div aria-hidden="true" className="pointer-events-none fixed inset-x-[14%] bottom-[11vh] z-[60]">
+        {bubbles.map((bubble) => (
+          <motion.div
+            key={bubble.id}
+            className="absolute bottom-0 grid place-items-center"
+            style={{ left: `${bubble.x}%` }}
+            initial={reduceMotion ? false : { y: 24, opacity: 0, scale: 0.55, rotate: -12 }}
+            animate={reduceMotion ? { opacity: 1, y: 0, scale: 1, rotate: 0 } : {
+              y: [24, -34, -106],
+              opacity: [0, 1, 1, 0],
+              scale: [0.55, 1.15, 1],
+              rotate: [-12, 6, 0],
+            }}
+            transition={reduceMotion ? { duration: 0 } : {
+              duration: REACTION_LIFETIME_MS / 1000,
+              ease: "easeOut",
+              opacity: { duration: REACTION_LIFETIME_MS / 1000, times: [0, 0.12, 0.74, 1], ease: "linear" },
+            }}
+          >
+            <span className="grid aspect-square h-[clamp(5.8rem,7vw,8.5rem)] place-items-center overflow-hidden rounded-full bg-navy text-[clamp(3.5rem,4.6vw,5.5rem)] leading-none shadow-2xl ring-4 ring-accent/80">
+              {bubble.emoji}
+            </span>
+            <span className="absolute -top-1 -right-2 text-[1.65rem] leading-none text-accent">✦</span>
+            <span className="absolute -right-2 -bottom-1 grid size-11 place-items-center rounded-full bg-white text-lg font-black text-navy ring-4 ring-navy">
+              {initials(bubble.username)}
+            </span>
+          </motion.div>
+        ))}
       </div>
 
       <div className="flex items-center justify-between">
-        <Logo />
+        <BrandLockup tone="dark" />
         <Pill><Kbd className="text-xs">F</Kbd> full screen</Pill>
       </div>
 
@@ -142,11 +175,27 @@ const Room = ({ data: { inviteCode } }: Props) => {
       </div>
 
       <div className="mb-5 flex items-center justify-between gap-4">
-        <div className="flex items-baseline gap-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <span className="text-[clamp(1.8rem,2vw,2.8rem)] font-black tabular-nums">
             {count} {count === 1 ? "player" : "players"}
           </span>
-          {recent > 0 && <span className="text-xl font-extrabold text-[#7dffb0]">+{recent} just now</span>}
+          {recent > 0 && <span className="text-base font-extrabold text-[#7dffb0]">+{recent} just now</span>}
+          <div aria-live="polite" className="relative min-w-0">
+            <AnimatePresence initial={false} mode="popLayout">
+              {greeting && (
+                <motion.span
+                  key={`${greeting.id}-${greeting.time}`}
+                  className="chip block max-w-[16rem] truncate bg-[#ffd60a] px-4 py-2 text-base font-extrabold text-[#0c2233]"
+                  initial={reduceMotion ? false : { opacity: 0, scale: 0.78, y: 8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={reduceMotion ? { duration: 0 } : POP}
+                >
+                  {greeting.text}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </div>
           {(teamCounts.teamA > 0 || teamCounts.teamB > 0) && (
             <span className="flex gap-2">
               <Pill className="!bg-[#1368ce]">Team A · {teamCounts.teamA}</Pill>
@@ -157,7 +206,7 @@ const Room = ({ data: { inviteCode } }: Props) => {
         <button
           onClick={handleStart}
           disabled={count === 0}
-          className="inline-flex items-center gap-3 rounded-2xl bg-[#ffd60a] px-8 py-4 text-2xl font-black text-[#0c2233] shadow-[inset_0_-5px_0_rgba(0,0,0,.18)] transition hover:brightness-105 active:translate-y-0.5 disabled:opacity-40"
+          className="btn-chunky inline-flex shrink-0 items-center gap-3 bg-[#ffd60a] px-8 py-4 text-2xl font-black text-[#0c2233] disabled:opacity-40"
         >
           Start <Kbd className="text-base">Space</Kbd>
         </button>
@@ -165,22 +214,34 @@ const Room = ({ data: { inviteCode } }: Props) => {
 
       <div className="flex min-h-[4.5rem] flex-wrap content-start gap-2.5">
         {playerList.length === 0 && (
-          <p className="text-xl font-semibold text-white/60">Waiting for the first player… scan the QR code or type the PIN.</p>
+          <div className="flex items-center gap-4 self-start rounded-2xl bg-white/12 px-5 py-3">
+            <div aria-hidden="true" className="flex items-center gap-1.5">
+              {WAIT_DOTS.map((color, index) => (
+                <motion.span
+                  key={color}
+                  className={`h-3 w-3 rounded-full ${color}`}
+                  animate={{ y: reduceMotion ? 0 : [0, -6, 0] }}
+                  transition={reduceMotion ? { duration: 0 } : { duration: 0.9, repeat: Infinity, repeatDelay: 0.45, delay: index * 0.12 }}
+                />
+              ))}
+            </div>
+            <p className="text-lg font-semibold text-white/80">Waiting for the first player… scan the QR code or type the PIN.</p>
+          </div>
         )}
-        <AnimatePresence>
+        <AnimatePresence initial={false}>
           {playerList.map((player) => {
             const p = player as any
             return (
               <motion.button
                 key={player.id}
-                layout
-                initial={{ opacity: 0, y: 16, scale: 0.8 }}
+                layout={!reduceMotion}
+                initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.8 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.6 }}
-                transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                exit={reduceMotion ? undefined : { opacity: 0, scale: 0.85 }}
+                transition={reduceMotion ? { duration: 0 } : POP}
                 onClick={handleKick(player.id)}
                 title="Click to remove"
-                className="group flex items-center gap-2.5 rounded-full bg-white/12 py-1.5 pr-4 pl-1.5 text-lg font-bold backdrop-blur-sm transition hover:bg-[#e21b3c]/80"
+                className="chip group flex items-center gap-2.5 bg-white/12 py-1.5 pr-4 pl-1.5 text-lg font-bold backdrop-blur-sm transition-colors hover:bg-[#e21b3c]/80"
               >
                 <Avatar name={player.username || "?"} url={p.avatarUrl} size={36} />
                 <span className="group-hover:line-through">{abbreviateName(player.username || "")}</span>

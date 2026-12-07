@@ -3,6 +3,7 @@
 import { ManagerStatusDataMap } from "@rahoot/common/types/game/status"
 import { ANSWER_HEX, AnswerTile, Pill, Shape } from "@rahoot/web/components/game/ui"
 import { SFX_ANSWERS_MUSIC, SFX_RESULTS_SOUND } from "@rahoot/web/utils/constants"
+import { motion, useReducedMotion } from "motion/react"
 import { useEffect, useState } from "react"
 import useSound from "use-sound"
 
@@ -10,10 +11,12 @@ type Props = {
   data: ManagerStatusDataMap["SHOW_RESPONSES"]
 }
 
-// T4: bars rise together, the right answer gets an outline, the rest fade.
+const REVEAL_SPRING = { type: "spring", stiffness: 280, damping: 18 } as const
+
 const Responses = ({
   data: { question, answers, answerImages, responses, correct, image },
 }: Props) => {
+  const reduceMotion = useReducedMotion()
   const [isMusicPlaying, setIsMusicPlaying] = useState(false)
   const [sfxResults] = useSound(SFX_RESULTS_SOUND, { volume: 0.2 })
   const [playMusic, { stop: stopMusic }] = useSound(SFX_ANSWERS_MUSIC, {
@@ -68,40 +71,52 @@ const Responses = ({
                 {counts[k]}
                 {ok && <span className="text-[#7dffb0]">✓</span>}
               </span>
-              <div
-                className="anim-bar flex w-full items-start justify-center rounded-t-2xl pt-3"
+              <motion.div
+                className="flex w-full origin-bottom items-start justify-center rounded-t-2xl pt-3"
+                initial={reduceMotion ? false : { scaleY: 0.08 }}
+                animate={{ scaleY: 1 }}
+                transition={reduceMotion ? { duration: 0 } : { ...REVEAL_SPRING, delay: k * 0.07 }}
                 style={{
                   height: `${h}%`,
                   background: ANSWER_HEX[k],
                   opacity: ok ? 1 : 0.38,
                   boxShadow: ok ? "0 0 0 5px #fff" : undefined,
-                  animationDelay: `${k * 0.08}s`,
                 }}
               >
                 {h > 18 && <Shape index={k} className="h-8 w-8" />}
-              </div>
+              </motion.div>
             </div>
           )
         })}
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        {answers.map((answer, key) => (
-          <AnswerTile
-            key={key}
-            index={key}
-            state={isCorrect(key) ? "correct" : "dim"}
-            check={isCorrect(key) ? <span className="rounded-full bg-white px-3 py-1 text-base font-black text-[#0c2233]">✓ correct</span> : undefined}
-          >
-            <span className="flex w-full flex-col items-start gap-1">
-              {answerImages?.[key] && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={answerImages[key]!} alt="" className="max-h-[90px] rounded-lg border border-white/20 object-contain" />
-              )}
-              {answer && <span>{answer}</span>}
-            </span>
-          </AnswerTile>
-        ))}
+        {answers.map((answer, key) => {
+          const ok = isCorrect(key)
+          return (
+            <motion.div
+              key={key}
+              className="flex min-w-0"
+              initial={ok && !reduceMotion ? { scale: 0.91, y: 10 } : false}
+              animate={{ scale: 1, y: 0 }}
+              transition={reduceMotion ? { duration: 0 } : { ...REVEAL_SPRING, delay: 0.12 + key * 0.07 }}
+            >
+              <AnswerTile
+                index={key}
+                state={ok ? "correct" : "dim"}
+                check={ok ? <span className="chip shrink-0 bg-white px-3 py-1 text-base font-black text-[#0c2233]">✓ correct</span> : undefined}
+              >
+                <span className="flex w-full flex-col items-start gap-1">
+                  {answerImages?.[key] && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={answerImages[key]!} alt="" className="max-h-[90px] rounded-lg border border-white/20 object-contain" />
+                  )}
+                  {answer && <span>{answer}</span>}
+                </span>
+              </AnswerTile>
+            </motion.div>
+          )
+        })}
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import { SFX_ANSWERS_MUSIC, SFX_ANSWERS_SOUND } from "@rahoot/web/utils/constants"
 import clsx from "clsx"
+import { motion, useReducedMotion } from "motion/react"
 import { useParams } from "next/navigation"
 import { useEffect, useState } from "react"
 import useSound from "use-sound"
@@ -21,6 +22,7 @@ const Answers = ({
   const { socket } = useSocket()
   const { player } = usePlayerStore()
   const tv = useSurface() === "tv"
+  const reduceMotion = useReducedMotion()
 
   const [cooldown, setCooldown] = useState(time)
   const [totalAnswer, setTotalAnswer] = useState(0)
@@ -102,6 +104,8 @@ const Answers = ({
   // ── TV (T3) ────────────────────────────────────────────────────────────────
   if (tv) {
     const hasMedia = Boolean(image || video || audio)
+    const timeRunningOut = cooldown > 0 && cooldown <= 5
+    const pulse = timeRunningOut && !reduceMotion
     return (
       <div className="flex w-full flex-1 flex-col px-[3vw] pb-[2.4vw]">
         {hasMedia && (
@@ -110,7 +114,14 @@ const Answers = ({
           </h2>
         )}
         <div className="flex flex-1 items-center gap-[2.5vw] py-[1.6vw]">
-          <Ring value={cooldown} max={time} size={150} />
+          <motion.div
+            className={clsx("shrink-0 rounded-full", timeRunningOut && "bg-[#e21b3c]/20 ring-4 ring-[#ff5a6e]/65")}
+            initial={false}
+            animate={{ scale: pulse ? [1, 1.07, 1] : 1 }}
+            transition={pulse ? { duration: 1, repeat: Infinity, ease: "easeInOut" } : { duration: 0 }}
+          >
+            <Ring value={cooldown} max={time} size={150} />
+          </motion.div>
           <div className="flex min-h-0 flex-1 items-center justify-center self-stretch">
             {hasMedia ? (
               <div className="flex h-full max-h-[46vh] w-full items-center justify-center rounded-3xl border border-white/15 bg-white/8 p-4">
