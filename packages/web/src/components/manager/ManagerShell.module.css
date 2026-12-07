@@ -1,0 +1,177 @@
+.shell {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: #f3f8fc;
+}
+
+.sidebar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  width: 296px;
+  flex: none;
+  flex-direction: column;
+  border-right: 1px solid #234f66;
+  background: radial-gradient(110% 62% at 0 7%, #075779, transparent 88%), #003f5c;
+  color: #fff;
+  transition: width var(--spring-pop, .28s) var(--spring-ease, cubic-bezier(.2, .8, .3, 1));
+}
+
+.sidebar[data-collapsed="true"] {
+  width: 76px;
+}
+
+.brandRow {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  padding: 0 12px;
+  overflow: hidden;
+}
+
+[data-collapsed="true"] .brandRow {
+  justify-content: center;
+}
+
+.collapsedMark {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 15px;
+  background: #ffd60a;
+  color: #003f5c;
+  box-shadow: inset 0 -4px 0 rgb(12 34 51 / 20%);
+  font-size: 25px;
+  font-weight: 900;
+}
+
+.navButton {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  gap: 13px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  color: #edfbff;
+  font-size: 14px;
+  font-weight: 750;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.navButton:hover {
+  background: rgb(255 255 255 / 8%);
+}
+
+.navButton[aria-current="page"] {
+  color: #00344d;
+  font-weight: 900;
+}
+
+.navPill {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: #ffea8a;
+  box-shadow: inset 0 -4px 0 rgb(120 77 0 / 17%);
+}
+
+.navIcon {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 13%);
+}
+
+.navButton[aria-current="page"] .navIcon {
+  background: rgb(255 255 255 / 55%);
+}
+
+.navIcon::after {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  font-size: 13px;
+  content: attr(data-emoji) / "";
+}
+
+.tip {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 12px);
+  z-index: 2;
+  visibility: hidden;
+  transform: translateY(-50%);
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: #0c2233;
+  color: #fff;
+  box-shadow: 0 4px 14px rgb(12 34 51 / 20%);
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .16s, visibility .16s;
+}
+
+[data-collapsed="true"] :is(button, a):is(:hover, :focus-visible) > .tip {
+  visibility: visible;
+  opacity: 1;
+}
+
+.greeting {
+  min-width: 0;
+  margin-bottom: 1px;
+  color: #005f8a;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.playNow {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  white-space: nowrap;
+}
+
+.playNow::after {
+  position: absolute;
+  z-index: -1;
+  inset: -25% auto -25% 0;
+  width: 30%;
+  transform: translateX(-160%) skewX(-24deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 80%), transparent);
+  pointer-events: none;
+  content: "";
+}
+
+.playNow:is(:hover, :focus-visible)::after {
+  animation: shine .65s ease-out both;
+}
+
+@keyframes shine {
+  to { transform: translateX(430%) skewX(-24deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+
+  .playNow:is(:hover, :focus-visible)::after {
+    animation: none;
+  }
+}

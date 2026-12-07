@@ -8,6 +8,8 @@ import React, { useState, useEffect, useRef, useCallback } from "react"
 import toast from "react-hot-toast"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useRouter, useSearchParams } from "next/navigation"
+import { ManagerEmptyState, ProgressPill, quizCoverStyle } from "@rahoot/web/components/manager/ui"
+import managerStyles from "@rahoot/web/components/manager/ui.module.css"
 
 // Textarea que quebra linha e cresce com o conteúdo (auto-size), substituindo
 // o input de uma linha que truncava textos longos no editor.
@@ -147,7 +149,7 @@ const parseImportFile = async (file: File): Promise<any[]> => {
     return arr.map((q: any) => {
       const ans = [...(q.answers || ["", "", "", ""])]
       while (ans.length < 4) ans.push("")
-      return { question: q.question || "", answers: ans, answerImages: [null, null, null, null], solution: Number(q.solution ?? 0), cooldown: Number(q.cooldown ?? 5), time: Number(q.time ?? 15), image: q.image || "" }
+      return { question: String(q.question ?? ""), answers: ans, answerImages: [null, null, null, null], solution: Number(q.solution ?? 0), cooldown: Number(q.cooldown ?? 5), time: Number(q.time ?? 15), image: q.image || "" }
     })
   }
   // CSV or XLSX
@@ -442,7 +444,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     ? "Give your quiz a title."
     : !createdBy.trim()
       ? "Add your name so the team knows who made it."
-      : questions.some((q) => !q.question.trim())
+      : questions.some((q) => !String(q.question ?? "").trim())
         ? "Add text to each question before saving."
         : ""
 
@@ -457,7 +459,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
       const imgs = q.answerImages || [null, null, null, null]
       const pairs = q.answers.map((a: string, i: number) => ({ text: a, img: imgs[i] ?? null }))
       const kept = pairs.filter((p: { text: string; img: string | null }) => p.text.trim() !== "" || p.img)
-      return { ...q, answers: kept.map((p: { text: string; img: string | null }) => p.text), answerImages: kept.map((p: { text: string; img: string | null }) => p.img) }
+      return { ...q, question: String(q.question ?? ""), answers: kept.map((p: { text: string; img: string | null }) => p.text), answerImages: kept.map((p: { text: string; img: string | null }) => p.img) }
     })
     const finalId = editId || (subject.toLowerCase().replace(/[^a-z0-9]/g, "-") + "-" + Date.now() + ".json")
     const newQuiz: any = { ...(existing || {}), id: finalId, subject, createdBy, createdAt, lastPlayedAt: existing?.lastPlayedAt || null, region, category, group, questions: filteredQs, solo: { ...(existing?.solo || {}), maxAttempts: soloAttempts, review: soloReview } }
@@ -503,7 +505,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     try {
       const parsed = await parseImportFile(file)
       if (!parsed.length) { toast.error("No valid questions found", { id: "import" }); return }
-      setQuestions((prev) => [...prev.filter((q) => q.question.trim()), ...parsed])
+      setQuestions((prev) => [...prev.filter((q) => String(q.question ?? "").trim()), ...parsed])
       toast.success(`${parsed.length} questions imported!`, { id: "import" })
     } catch (err) { toast.error("Failed to parse file", { id: "import" }) }
     e.target.value = ""
@@ -696,9 +698,9 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
               <AutoTextarea
                 className="input-chunky mb-3 min-h-10 w-full px-3 py-2.5 text-sm font-semibold leading-relaxed"
                 label={`Question ${qi + 1} text`}
-                invalid={attemptedSave && !q.question.trim()}
+                invalid={attemptedSave && !String(q.question ?? "").trim()}
                 placeholder="What do you want to ask?"
-                value={q.question}
+                value={String(q.question ?? "")}
                 onChange={(v) => updateQuestion(qi, "question", v)}
               />
 
@@ -873,55 +875,80 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         <Button variant="accent" onClick={openNewQuizz}>+ New Quiz</Button>
       </div>
 
+      {filteredList.length === 0 && (
+        <div className="card-pop bg-white">
+          <ManagerEmptyState emoji={quizzList.length ? "🔎" : "🧩"}
+            title={quizzList.length ? "No quizzes match these filters" : "Your quiz library is ready"}
+            detail={quizzList.length ? "Try a different search or filter." : "Create your first quiz with the New Quiz button."} />
+        </div>
+      )}
+
       {/* Library cards */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-4">
-        {filteredList.map((quizz, index) => {
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(270px,1fr))] gap-4 pb-3">
+        {filteredList.map(quizz => {
           const acc = getQuizAccuracy(quizz)
           const playerCount = quizz.lastSessionStats?.length || 0
-          // Solo e classico sao contados separados de proposito: "sessions"
-          // aqui sempre quis dizer jogo com turma, e somar tentativas
-          // individuais distorceria essa leitura. Mas o quiz precisava parar de
-          // dizer "Never played" quando ha dezenas de tentativas solo — foi o
-          // que fez a equipe da Malasia concluir que o solo nao gravava nada.
           const soloCount = quizz.totalSoloAttempts || 0
-          const quandoJogou = quizz.lastPlayedAt
+          const lastPlayed = quizz.lastPlayedAt
             || (quizz.lastSoloAt ? new Date(quizz.lastSoloAt).toLocaleDateString("en-US") + " (solo)" : "")
           const isSelected = selected === quizz.id
-          const banners = ["linear-gradient(135deg,#0a78b0,#002438)", "linear-gradient(135deg,#26890c,#0b4a2c)", "linear-gradient(135deg,#d89e00,#7a4d00)", "linear-gradient(135deg,#e21b3c,#7a0f22)"]
+          const category = quizz.category || "General"
+          const { index, background } = quizCoverStyle(category)
+          const questionCount = quizz.questions?.length || 0
           return (
-            <div key={quizz.id}
-              className={clsx("group flex cursor-pointer flex-col gap-2.5 rounded-[14px] border bg-white p-3.5 transition-[border-color,box-shadow]", isSelected ? "border-[#ffd60a] ring-2 ring-[#ffd60a]" : "border-[#dfe7ee] shadow-sm hover:border-[#009edf] hover:shadow-md")}
+            <article key={quizz.id}
+              className={clsx(managerStyles.quizCard, "card-pop relative flex cursor-pointer flex-col gap-2.5 border-2 bg-white p-3",
+                isSelected ? "border-[#ffd60a]" : "border-[#dfe7ee] hover:border-[#009edf]")}
               onClick={handleSelect(quizz.id)}
             >
-              <div className="relative flex h-24 items-end rounded-xl p-3" style={{ background: banners[index % 4] }}>
-                <span className="absolute top-3 left-3 opacity-90"><ShapeIcon index={index} /></span>
+              <div className={managerStyles.quizCover} style={{ background }}>
+                <span className="absolute top-3 left-3" aria-hidden="true"><ShapeIcon index={index} /></span>
                 {quizz.group && (
-                  <span className="absolute top-3 right-3 rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-[#0c2233]">{quizz.group}</span>
+                  <span className="chip absolute top-3 right-3 bg-white/95 px-2 text-[10px] font-extrabold text-[#003f5c]">{quizz.group}</span>
                 )}
-                {quizz.category && (
-                  <span className="min-w-0 truncate pr-2 text-[11px] font-bold text-white">{quizz.category}</span>
-                )}
-                <span className="ml-auto shrink-0 rounded-md bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white">{quizz.questions?.length || 0} questions</span>
+                <span className="min-w-0 truncate pr-1 text-xs font-extrabold">{category}</span>
+                <span className="chip ml-auto shrink-0 bg-[#0c2233]/65 px-2 text-[11px] font-bold">{questionCount} {questionCount === 1 ? "question" : "questions"}</span>
               </div>
               <div className="min-w-0">
-                <div className="line-clamp-2 min-h-[2.5rem] text-[15px] leading-tight font-extrabold text-[#0c2233]">{quizz.subject}</div>
-                <div className="mt-1 truncate text-xs text-[#5d7182]">{quizz.createdBy || "System"} · {quandoJogou || "Never played"}</div>
+                <h3 className="min-h-10">
+                  <button type="button" aria-pressed={isSelected}
+                    onClick={e => { e.stopPropagation(); handleSelect(quizz.id)() }}
+                    className="line-clamp-2 text-left text-[15px] leading-tight font-extrabold text-[#0c2233] hover:text-[#005f8a]">
+                    {quizz.subject}
+                  </button>
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-xs font-semibold text-[#496375]">{quizz.createdBy || "System"}</span>
+                  <span title={lastPlayed ? `Last played ${lastPlayed}` : undefined}
+                    className="chip max-w-full truncate bg-[#edf4f8] px-2 text-[10px] font-bold text-[#496375]">
+                    {lastPlayed ? `Played ${lastPlayed.split(",")[0].trim()}` : "Never played"}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-3 text-xs font-semibold text-[#5d7182] tabular-nums">
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#496375] tabular-nums">
                 <span><b className="text-[#0c2233]">{playerCount}</b> players</span>
                 <span><b className="text-[#0c2233]">{quizz.totalGamesPlayed || 0}</b> live</span>
-                <span title="Individual solo attempts"><b className={soloCount ? "text-[#009edf]" : "text-[#0c2233]"}>{soloCount}</b> solo</span>
-                <span className="ml-auto">{acc >= 0 ? <AccuracyBadge value={acc} /> : <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-400">--</span>}</span>
+                <span title="Individual solo attempts"><b className={soloCount ? "text-[#005f8a]" : "text-[#0c2233]"}>{soloCount}</b> solo</span>
+                <span className="ml-auto">{acc >= 0 ? <ProgressPill value={acc} track={false} /> : <span className="chip bg-[#edf4f8] px-2 text-[11px] font-semibold text-[#496375]">--</span>}</span>
               </div>
-              <div className="mt-auto flex items-center gap-1.5 border-t border-[#dfe7ee] pt-2.5">
-                <button onClick={(e) => { e.stopPropagation(); onSelect(quizz.id) }} className="rounded-lg bg-[#009edf] px-3.5 py-1.5 text-xs font-black text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)]">▶ Play</button>
-                <button onClick={(e) => handleEdit(quizz, e)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#005f8a] ring-1 ring-[#cfe3ef] hover:bg-[#e6f5fc]">Edit</button>
+              <div className="mt-auto flex items-center gap-1.5 border-t border-[#edf4f8] pt-2.5">
+                <button type="button" onClick={(e) => { e.stopPropagation(); onSelect(quizz.id) }}
+                  className={clsx(managerStyles.quizPlay, "btn-chunky flex items-center gap-1.5 bg-[#ffd60a] px-3 py-2 text-xs font-black text-[#003f5c]")}>
+                  <svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3.5v17l14-8.5-14-8.5Z" /></svg>Play
+                </button>
+                <button type="button" onClick={(e) => handleEdit(quizz, e)} className="btn-chunky bg-[#e6f5fc] px-3 py-2 text-xs font-bold text-[#005f8a]">Edit</button>
                 <span className="flex-1" />
-                <button onClick={(e) => handleCopy(quizz, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-[11px] hover:bg-gray-200" title="Copy">&#128203;</button>
-                <button onClick={(e) => handleGoToStats(quizz.id, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-[11px] hover:bg-gray-200" title="Stats">&#128202;</button>
-                <button onClick={(e) => handleDelete(quizz.id, e)} className="flex h-7 w-7 items-center justify-center rounded-lg bg-red-50 text-[11px] text-answer-red hover:bg-red-100" title="Delete">&#128465;</button>
+                <button type="button" onClick={(e) => handleCopy(quizz, e)} className="btn-chunky grid h-9 w-9 place-items-center bg-[#edf4f8] text-[#005f8a]" title="Copy" aria-label="Copy quiz">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>
+                </button>
+                <button type="button" onClick={(e) => handleGoToStats(quizz.id, e)} className="btn-chunky grid h-9 w-9 place-items-center bg-[#edf4f8] text-[#005f8a]" title="Stats" aria-label="Quiz stats">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 19v-5m6 5V5m6 14v-9" /></svg>
+                </button>
+                <button type="button" onClick={(e) => handleDelete(quizz.id, e)} className="btn-chunky grid h-9 w-9 place-items-center bg-red-50 text-red-700" title="Delete" aria-label="Delete quiz">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16m-2 0-1 13H7L6 7m3 0V4h6v3m-5 4v5m4-5v5" /></svg>
+                </button>
               </div>
-            </div>
+            </article>
           )
         })}
       </div>
@@ -987,10 +1014,10 @@ function SoloCard({ selected, selectedQuiz }: { selected: string | null; selecte
         document.body.removeChild(ta)
       }
       setCopied(true)
-      toast.success("Link copied — paste into Moodle")
+      toast.success("Link copied. Paste it into Moodle.", { icon: "🔗" })
       setTimeout(() => setCopied(false), 1800)
     } catch {
-      toast.error("Could not copy link")
+      toast.error("Could not copy the link. Try again.", { icon: "🤔" })
     }
   }
   return (

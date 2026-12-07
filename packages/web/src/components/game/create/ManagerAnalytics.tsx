@@ -5,13 +5,14 @@ import clsx from "clsx"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { motion, LayoutGroup, useReducedMotion } from "motion/react"
+import toast from "react-hot-toast"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import SelectQuizz from "@rahoot/web/components/game/create/SelectQuizz"
 import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
 import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
-import { ChartCard, DataTable, DataTableHeader, DataTableRow, KpiCard } from "@rahoot/web/components/manager/ui"
-import Image from "next/image"
-import logo from "@rahoot/web/assets/logo.svg"
+import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
+import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
 import { APP_VERSION } from "@rahoot/web/version"
 
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
@@ -132,11 +133,7 @@ const GroupTag = ({ group }: { group: string }) => {
   )
 }
 
-const AccBadge = ({ v }: { v: number }) => (
-  <span className={clsx("inline-flex rounded-md px-2 py-0.5 text-xs font-bold",
-    v >= 70 ? "bg-green-100 text-green-800" : v >= 50 ? "bg-blue-100 text-blue-800" :
-    v >= 35 ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800")}>{v}%</span>
-)
+const AccBadge = ({ v }: { v: number }) => <ProgressPill value={v} track={false} />
 
 const AccRing = ({ v, size = 56 }: { v: number; size?: number }) => {
   const sw = size <= 36 ? 3 : size <= 48 ? 4 : 5
@@ -157,12 +154,7 @@ const AccRing = ({ v, size = 56 }: { v: number; size?: number }) => {
   )
 }
 
-const AccBar = ({ v }: { v: number }) => (
-  <div className="flex items-center gap-2">
-    <div className="w-20"><AccuracyBar value={v} /></div>
-    <AccBadge v={v} />
-  </div>
-)
+const AccBar = ({ v }: { v: number }) => <ProgressPill value={v} />
 
 function trendDelta(series: number[], labels: string[], unit?: string) {
   if (series.length < 2) return undefined
@@ -199,6 +191,26 @@ const SortableTH = ({ label, k, sort, onSort, cls, defaultDir = "desc" }: {
 
 export default function ManagerAnalytics({ quizzList, initialRegion = "all", onSelect, onListChange }: Props) {
   const router = useRouter()
+  const reducedMotion = useReducedMotion()
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [greeting, setGreeting] = useState("Welcome, host")
+
+  useEffect(() => {
+    const hour = new Date().getHours()
+    let name = ""
+    try {
+      if (sessionStorage.getItem("rahoot_v2_account")) {
+        name = sessionStorage.getItem("rahoot_v2_name") || ""
+      } else if (localStorage.getItem("rahoot_keep_logged") === "1" && localStorage.getItem("rahoot_v2_account")) {
+        name = localStorage.getItem("rahoot_v2_name") || ""
+      }
+    } catch {
+      // The manager password also works when browser storage is unavailable.
+    }
+    const firstName = name.trim().split(/\s+/)[0] || "host"
+    const time = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"
+    setGreeting(`Good ${time}, ${firstName}`)
+  }, [])
   const { socket } = useSocket()
   const [localList, setLocalList] = useState<any[]>(quizzList)
   const localListRef = useRef<any[]>(quizzList)
@@ -311,6 +323,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         setBankSaving(false)
         if (!err && data?.ok) {
           setBankSaved({ id: data.quizId, subject: data.quiz?.subject || bankTitle.trim() })
+          toast.success("Quiz saved to your library", { icon: "🎉" })
           setBankSelected(new Set()); setBankTitle("")
           if (data.quiz) handleListChange([data.quiz, ...localListRef.current.filter((q: any) => q.id !== data.quiz.id)])
         } else setBankError(data?.error || "Could not save the quiz. Please try again.")
@@ -953,33 +966,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
   // ── RENDER ─────────────────────────────────────────────────────────────────
 
-  const analyticsNav: { id: NavView; label: string; icon: React.ReactNode }[] = [
-    { id: "overview",      label: "Overview",      icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> },
-    { id: "players",       label: "Top Players",   icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="2" y="13" width="5" height="9" rx="1"/><rect x="9.5" y="8" width="5" height="14" rx="1"/><rect x="17" y="11" width="5" height="11" rx="1"/></svg> },
-    { id: "leaderboard",   label: "Leaderboard",   icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg> },
-    { id: "participation", label: "Participation", icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> },
-    { id: "activity",      label: "Activity",      icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> },
-    { id: "solo",          label: "Solo Games",    icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M12 14c-5 0-8 2-8 3v1h16v-1c0-1-3-3-8-3z"/><path d="M19 3l1.5 1.5L17 8l-1.5-1.5z" strokeWidth="1.4"/></svg> },
-    { id: "team_games",    label: "Classic Games", icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
-    { id: "combined",      label: "All Players",   icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> },
-    { id: "question_bank", label: "Question Bank", icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/></svg> },
-  ]
-  const manageNav: { id: NavView; label: string; icon: React.ReactNode }[] = [
-    { id: "quizzes", label: "My Quizzes",  icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg> },
-    { id: "team",    label: "All Players", icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg> },
-  ]
-
-  // Five areas instead of twelve menu items; every old view is still one click away.
-  const navLabel = (id: NavView) => [...analyticsNav, ...manageNav].find(v => v.id === id)?.label || id
-  const ico = (d: React.ReactNode) => <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
-  const AREAS: { id: string; label: string; icon: React.ReactNode; views: { id: NavView; label: string }[] }[] = [
-    { id: "overview", label: "Overview", icon: ico(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></>),
+  const ico = (d: React.ReactNode) => <svg width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" viewBox="0 0 24 24" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+  const AREAS: { id: string; label: string; emoji: string; icon: React.ReactNode; views: { id: NavView; label: string }[] }[] = [
+    { id: "overview", label: "Overview", emoji: "✨", icon: ico(<><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></>),
       views: [{ id: "overview", label: "Summary" }, { id: "activity", label: "Activity" }, { id: "participation", label: "Participation" }] },
-    { id: "people", label: "People", icon: ico(<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>),
-      views: [{ id: "players", label: navLabel("players") }, { id: "leaderboard", label: "Leaderboard" }, { id: "combined", label: "All players" }, { id: "team", label: "Directory" }] },
-    { id: "results", label: "Results", icon: ico(<><path d="M18 20V10M12 20V4M6 20v-6"/></>),
+    { id: "people", label: "People", emoji: "👋", icon: ico(<><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>),
+      views: [{ id: "players", label: "Top Players" }, { id: "leaderboard", label: "Leaderboard" }, { id: "combined", label: "All players" }, { id: "team", label: "Directory" }] },
+    { id: "results", label: "Results", emoji: "🏆", icon: ico(<><path d="M18 20V10M12 20V4M6 20v-6"/></>),
       views: [{ id: "team_games", label: "Live games" }, { id: "solo", label: "Solo games" }] },
-    { id: "quizzes", label: "Quizzes", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
+    { id: "quizzes", label: "Quizzes", emoji: "⚡", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
       views: [{ id: "quizzes", label: "Library" }, { id: "question_bank", label: "Question bank" }] },
   ]
   const currentArea = AREAS.find(a => a.views.some(v => v.id === activeView)) || AREAS[0]
@@ -992,47 +987,74 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const playList = (localList || []).filter((x: any) => !playSearch.trim() || (x.subject || "").toLowerCase().includes(playSearch.trim().toLowerCase())).slice(0, 60)
 
   return (
-    <div className="flex" style={{ height: "100vh", overflow: "hidden", background: "#f8fafc", width: "100%" }}>
-
-      {/* ═══ LEFT SIDEBAR — five areas ═════════════════════════════════════ */}
-      <aside className="flex w-[22rem] shrink-0 flex-col border-r border-[#dfe7ee] bg-white" style={{ height: "100vh" }}>
-        <BrandLockup size="md" tone="light" className="px-5 pt-6 pb-5" />
-        <nav className="flex flex-1 flex-col gap-1 px-3">
-          {AREAS.map(area => {
-            const on = area.views.some(v => v.id === activeView)
-            return (
-              <button key={area.id} onClick={() => setActiveView(area.views[0].id)}
-                className={clsx("flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] transition-colors",
-                  on ? "bg-[#e6f5fc] font-extrabold text-[#005f8a]" : "font-semibold text-[#5d7182] hover:bg-[#f5f8fb] hover:text-[#0c2233]")}>
-                {area.icon}
-                <span>{area.label}</span>
-              </button>
-            )
-          })}
-        </nav>
-        <div className="border-t border-[#dfe7ee] px-3 py-3">
-          <Link href="/" className="flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-[#5d7182] hover:bg-red-50 hover:text-red-500">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-            Exit to player
+    <div className={styles.shell}>
+      <aside className={styles.sidebar} data-collapsed={sidebarCollapsed}>
+        <div className={styles.brandRow}>
+          {sidebarCollapsed
+            ? <span className={styles.collapsedMark} aria-label="Rahoot">R</span>
+            : <BrandLockup size="sm" tone="dark" />}
+        </div>
+        <LayoutGroup id="manager-sidebar">
+          <nav aria-label="Manager areas" className="flex flex-1 flex-col gap-1 px-3">
+            {AREAS.map(area => {
+              const on = area.id === currentArea.id
+              return (
+                <button
+                  key={area.id}
+                  type="button"
+                  onClick={() => setActiveView(area.views[0].id)}
+                  aria-current={on ? "page" : undefined}
+                  aria-label={area.label}
+                  className={styles.navButton}
+                >
+                  {on && <motion.span
+                    aria-hidden="true"
+                    className={styles.navPill}
+                    layoutId={reducedMotion ? undefined : "active-area"}
+                    transition={{ type: "spring", stiffness: 470, damping: 33 }}
+                  />}
+                  <span data-emoji={area.emoji} className={styles.navIcon} aria-hidden="true">{area.icon}</span>
+                  {sidebarCollapsed
+                    ? <span className={styles.tip} aria-hidden="true">{area.label}</span>
+                    : <span className="overflow-hidden">{area.label}</span>}
+                </button>
+              )
+            })}
+          </nav>
+        </LayoutGroup>
+        <div className="flex flex-col gap-1 border-t border-white/15 px-3 pt-3 pb-2">
+          <button
+            type="button"
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onClick={() => setSidebarCollapsed(value => !value)}
+            className={styles.navButton}
+          >
+            <svg aria-hidden="true" className="mx-2 shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M9 4v16" />
+              <path d={sidebarCollapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"} />
+            </svg>
+            {sidebarCollapsed
+              ? <span className={styles.tip} aria-hidden="true">Expand sidebar</span>
+              : <span>Collapse sidebar</span>}
+          </button>
+          <Link href="/" aria-label="Exit to player" className={styles.navButton}>
+            <svg className="mx-2 shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            {sidebarCollapsed
+              ? <span className={styles.tip} aria-hidden="true">Exit to player</span>
+              : <span>Exit to player</span>}
           </Link>
-          <p className="mt-1 text-center text-[10px] font-medium text-gray-300 select-none">Rahoot {APP_VERSION}</p>
+          {!sidebarCollapsed && <p className="mt-1 text-center text-[10px] font-semibold text-white/65">Rahoot {APP_VERSION}</p>}
         </div>
       </aside>
 
-      {/* ═══ MAIN CONTENT ═══════════════════════════════════════════════════ */}
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        {/* ── Top bar: area tabs, one search, Play now ─────────────────────── */}
-        <div className="shrink-0 border-b border-[#dfe7ee] bg-white px-6 pt-4 pb-3">
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black text-[#0c2233]">{currentArea.label}</h1>
-            <div className="ml-2 flex gap-1.5">
-              {currentArea.views.length > 1 && currentArea.views.map(v => (
-                <button key={v.id} onClick={() => setActiveView(v.id)}
-                  className={clsx("rounded-full px-3.5 py-1.5 text-sm font-bold transition-colors",
-                    activeView === v.id ? "bg-[#0c2233] text-white" : "bg-[#f1f5f9] text-[#5d7182] hover:bg-[#e6f5fc] hover:text-[#005f8a]")}>
-                  {v.label}
-                </button>
-              ))}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="shrink-0 border-b border-[#dfe7ee] bg-white px-6 pt-4 pb-3">
+          <div className="flex items-center gap-4">
+            <div className="min-w-0">
+              <p className={clsx(styles.greeting, "truncate")}>{greeting} <span aria-hidden="true">👋</span></p>
+              <h1 className="text-[32px] leading-none font-black tracking-tight text-[#0c2233]">{currentArea.label}</h1>
             </div>
             <div className="relative ml-auto w-[min(34vw,460px)]">
               <input
@@ -1040,15 +1062,16 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 value={globalSearch}
                 onChange={e => setGlobalSearch(e.target.value)}
                 onKeyDown={e => { if (e.key === "Escape") { setGlobalSearch(""); (e.target as HTMLInputElement).blur() } }}
-                placeholder="Search quizzes or sections…"
-                className="w-full rounded-xl border-2 border-[#dfe7ee] bg-[#f8fbfd] py-2.5 pr-10 pl-4 text-sm font-semibold text-[#0c2233] outline-none placeholder:text-[#93a4b3] focus:border-[#009edf] focus:bg-white"
+                aria-label="Search quizzes or sections"
+                placeholder="Find a quiz or jump to a section…"
+                className="input-chunky w-full bg-[#f8fbfd] py-2.5 pr-10 pl-4 text-sm font-semibold"
               />
               <kbd className="absolute top-1/2 right-3 -translate-y-1/2 rounded-md border border-[#cfdbe5] px-1.5 text-xs font-black text-[#93a4b3]">/</kbd>
               {globalSearch.trim() && (
-                <div className="absolute top-full right-0 left-0 z-50 mt-2 max-h-[60vh] overflow-y-auto rounded-2xl bg-white p-2 shadow-[0_24px_60px_-20px_rgba(12,34,51,.45),0_0_0_1px_#dfe7ee]">
+                <div className="card-pop absolute top-full right-0 left-0 z-50 mt-2 grid max-h-[60vh] gap-1 overflow-y-auto bg-white p-2 shadow-[0_24px_60px_-20px_rgba(12,34,51,.45),0_0_0_1px_#dfe7ee]">
                   {searchHits.sections.map(v => (
                     <button key={v.id} onClick={() => { setActiveView(v.id); setGlobalSearch("") }}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold hover:bg-[#f5f8fb]">
+                      className="btn-chunky flex w-full items-center justify-between bg-[#f5f8fb] px-3 py-2.5 text-left text-sm font-bold">
                       <span>{v.label}</span><span className="text-xs font-semibold text-[#93a4b3]">section</span>
                     </button>
                   ))}
@@ -1059,39 +1082,45 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         <p className="text-xs text-[#5d7182]">{(q.questions?.length ?? 0)} questions{q.createdBy ? ` · ${q.createdBy}` : ""}</p>
                       </div>
                       <button onClick={() => { setLibrarySearch(q.subject || ""); setActiveView("quizzes"); setGlobalSearch("") }}
-                        className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#005f8a] ring-1 ring-[#cfe3ef] hover:bg-[#e6f5fc]">Open</button>
+                        className="btn-chunky bg-[#e6f5fc] px-3 py-1.5 text-xs font-bold text-[#005f8a]">Open</button>
                       <button onClick={() => onSelect?.(q.id)}
-                        className="rounded-lg bg-[#009edf] px-3 py-1.5 text-xs font-black text-white">▶ Play</button>
+                        className="btn-chunky bg-[#005f8a] px-3 py-1.5 text-xs font-black text-white">▶ Play</button>
                     </div>
                   ))}
                   {searchHits.sections.length + searchHits.quizzes.length === 0 && (
-                    <p className="px-3 py-4 text-sm text-[#5d7182]">Nothing found for “{globalSearch}”.</p>
+                    <ManagerEmptyState emoji="🔎" title={`Nothing found for “${globalSearch}”`} detail="Try a quiz title, author or section name." />
                   )}
                 </div>
               )}
             </div>
-            <button onClick={() => setPlayOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#009edf] px-5 py-2.5 text-sm font-black text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)] hover:brightness-105">
-              ▶ Play now
+            <button type="button" onClick={() => setPlayOpen(true)}
+              className={clsx(styles.playNow, "btn-chunky inline-flex items-center gap-2 bg-[#ffd60a] px-5 py-2.5 text-sm font-black text-[#003f5c]")}>
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4a1 1 0 0 0-1 1v14a1 1 0 0 0 1.5.86l12-7a1 1 0 0 0 0-1.72l-12-7A1 1 0 0 0 7 4Z" /></svg>
+              Play now
             </button>
           </div>
-        </div>
+          <div className="mt-3">
+            <SegmentedControl label={`${currentArea.label} views`} options={currentArea.views} value={activeView} onChange={setActiveView} />
+          </div>
+        </header>
 
         {/* ── Play now: pick a quiz, open the TV lobby ─────────────────────── */}
         {playOpen && (
           <div className="fixed inset-0 z-[300] flex items-start justify-center bg-[#0c2233]/50 pt-[10vh] backdrop-blur-sm" onClick={() => setPlayOpen(false)}>
-            <div className="w-[min(720px,92vw)] rounded-3xl bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <div role="dialog" aria-modal="true" aria-label="Play a quiz now"
+              className="card-pop w-[min(720px,92vw)] bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}
+              onKeyDown={e => { if (e.key === "Escape") setPlayOpen(false) }}>
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-xl font-black text-[#0c2233]">Play a quiz now</h2>
-                <button onClick={() => setPlayOpen(false)} className="rounded-full px-3 py-1 text-sm font-bold text-[#5d7182] hover:bg-[#f5f8fb]">Close</button>
+                <button onClick={() => setPlayOpen(false)} className="btn-chunky bg-[#edf4f8] px-3 py-1 text-sm font-bold text-[#496375]">Close</button>
               </div>
-              <input autoFocus value={playSearch} onChange={e => setPlaySearch(e.target.value)} placeholder="Type to filter…"
-                className="mb-3 w-full rounded-xl border-2 border-[#dfe7ee] px-4 py-3 text-base font-semibold outline-none focus:border-[#009edf]" />
+              <input autoFocus value={playSearch} onChange={e => setPlaySearch(e.target.value)} aria-label="Find a quiz to play" placeholder="Which quiz are we playing?"
+                className="input-chunky mb-3 w-full px-4 py-3 text-base font-semibold" />
               <div className="max-h-[52vh] overflow-y-auto">
                 {playList.map((q: any) => (
                   <button key={q.id} onClick={() => { setPlayOpen(false); onSelect?.(q.id) }}
-                    className="flex w-full items-center gap-4 rounded-2xl px-3 py-3 text-left hover:bg-[#f5f8fb]">
-                    <span className="h-11 w-11 shrink-0 rounded-xl" style={{ background: "linear-gradient(135deg,#0a78b0,#002438)" }} />
+                    className="btn-chunky mb-1.5 flex w-full items-center gap-4 bg-[#f5f8fb] px-3 py-3 text-left">
+                    <span className="h-11 w-11 shrink-0 rounded-xl" style={{ background: quizCoverStyle(safeCategory(q)).background }} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-extrabold text-[#0c2233]">{q.subject}</span>
                       <span className="text-sm text-[#5d7182]">{q.questions?.length ?? 0} questions{q.createdBy ? ` · ${q.createdBy}` : ""}</span>
@@ -1099,7 +1128,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     <span className="rounded-xl bg-[#009edf] px-4 py-2 text-sm font-black text-white">▶ Play</span>
                   </button>
                 ))}
-                {playList.length === 0 && <p className="px-3 py-6 text-center text-[#5d7182]">No quiz matches.</p>}
+                {playList.length === 0 && <ManagerEmptyState emoji="🔎" title="No quiz matches" detail="Try another title or clear the search." />}
               </div>
             </div>
           </div>
@@ -1113,7 +1142,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
             {activeView !== "leaderboard" && (["all","BR","MY","CN"] as RFilter[]).map(r => {
               const cnt = r === "all" ? regionStats.BR.q + regionStats.MY.q + regionStats.CN.q : regionStats[r]?.q ?? 0
               return (
-                <button key={r} onClick={() => setRFilter(r)} className={clsx("rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors", rFilter === r ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>
+                <button key={r} onClick={() => setRFilter(r)} className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold", rFilter === r ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>
                   {r === "all" ? `All (${cnt})` : `${r} (${cnt})`}
                 </button>
               )
@@ -1123,7 +1152,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               {/* All time */}
               <button
                 onClick={() => { setPFilter("all"); setPOffset(0) }}
-                className={clsx("rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors", pFilter === "all" ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
+                className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold", pFilter === "all" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
               >
                 All time
               </button>
@@ -1132,19 +1161,19 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <div className={clsx("flex items-center rounded-full overflow-hidden border transition-colors", pFilter === "month" ? "border-primary" : "border-gray-200")}>
                 <button
                   onClick={() => { setPFilter("month"); setPOffset(p => p - 1) }}
-                  className={clsx("px-1.5 py-1 text-[10px] font-bold transition-colors", pFilter === "month" ? "bg-primary text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
+                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "month" ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
                   style={{ minWidth: 20 }}
                 >‹</button>
                 <button
                   onClick={() => { setPFilter("month"); setPOffset(0) }}
-                  className={clsx("px-2.5 py-1 text-[10px] font-semibold transition-colors", pFilter === "month" ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
+                  className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", pFilter === "month" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
                   style={{ minWidth: 64 }}
                 >
                   {pFilter === "month" ? pLabel : "Month"}
                 </button>
                 <button
                   onClick={() => { setPFilter("month"); setPOffset(p => Math.min(p + 1, 0)) }}
-                  className={clsx("px-1.5 py-1 text-[10px] font-bold transition-colors", pFilter === "month" && pOffset < 0 ? "bg-primary text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
+                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "month" && pOffset < 0 ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
                   disabled={pFilter !== "month" || pOffset >= 0}
                   style={{ minWidth: 20 }}
                 >›</button>
@@ -1154,26 +1183,26 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <div className={clsx("flex items-center rounded-full overflow-hidden border transition-colors", pFilter === "week" ? "border-primary" : "border-gray-200")}>
                 <button
                   onClick={() => { setPFilter("week"); setPOffset(p => p - 1) }}
-                  className={clsx("px-1.5 py-1 text-[10px] font-bold transition-colors", pFilter === "week" ? "bg-primary text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
+                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "week" ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
                   style={{ minWidth: 20 }}
                 >‹</button>
                 <button
                   onClick={() => { setPFilter("week"); setPOffset(0) }}
-                  className={clsx("px-2.5 py-1 text-[10px] font-semibold transition-colors", pFilter === "week" ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
+                  className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", pFilter === "week" ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}
                   style={{ minWidth: 90 }}
                 >
                   {pFilter === "week" ? pLabel : "Week"}
                 </button>
                 <button
                   onClick={() => { setPFilter("week"); setPOffset(p => Math.min(p + 1, 0)) }}
-                  className={clsx("px-1.5 py-1 text-[10px] font-bold transition-colors", pFilter === "week" && pOffset < 0 ? "bg-primary text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
+                  className={clsx("btn-chunky min-h-7 px-1.5 text-xs font-bold", pFilter === "week" && pOffset < 0 ? "bg-[#005f8a] text-white hover:bg-primary/80" : "bg-gray-100 text-gray-400 cursor-default")}
                   disabled={pFilter !== "week" || pOffset >= 0}
                   style={{ minWidth: 20 }}
                 >›</button>
               </div>
               {activeView !== "leaderboard" && (<>
                 <div className="w-px h-4 bg-gray-200 mx-0.5"/>
-                <select value={aFilter} onChange={e => setAFilter(e.target.value)} className="rounded-lg bg-gray-50 border border-gray-200 px-2 py-1 text-[10px] font-semibold text-gray-600 outline-none cursor-pointer">
+                <select value={aFilter} onChange={e => setAFilter(e.target.value)} aria-label="Filter by quiz author" className="input-chunky bg-gray-50 px-2 py-1 text-xs font-semibold text-[#496375] cursor-pointer">
                   <option value="all">All authors</option>
                   {authors.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
@@ -1350,8 +1379,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   <div className="flex rounded-lg overflow-hidden border border-gray-200">
                     {([[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]] as const).map(([d, label], i) => (
                       <button key={d} onClick={() => setDiffDays(d)}
-                        className={clsx("px-2.5 py-1 text-[10px] font-semibold transition-colors", i > 0 ? "border-l border-gray-200" : "",
-                          diffDays === d ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
+                        className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", i > 0 ? "border-l border-gray-200" : "",
+                          diffDays === d ? "bg-[#005f8a] text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
                     ))}
                   </div>
                   <button onClick={() => setActiveView("question_bank")} className="text-[10px] font-semibold text-primary hover:text-primary/70 transition-colors">Question bank →</button>
@@ -1391,18 +1420,14 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <div className="mb-2 flex items-center justify-between flex-wrap gap-3">
                 <h3 className="text-base font-semibold text-gray-800">{showBelow50 ? "Players below 50% accuracy" : "Top players"}</h3>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="flex rounded-lg overflow-hidden border border-gray-200">
-                    {(["avgPts", "avgCorrect", "games"] as const).map((m, mi) => (
-                      <button key={m} onClick={() => setTopMetric(m)}
-                        className={clsx("px-3 py-1.5 text-xs font-semibold transition-colors", mi > 0 ? "border-l border-gray-200" : "",
-                          topMetric === m ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>
-                        {m === "avgPts" ? "Avg pts" : m === "avgCorrect" ? "Avg correct" : "Total games"}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl label="Top player metric" value={topMetric} onChange={setTopMetric} options={[
+                    { id: "avgPts", label: "Avg pts" },
+                    { id: "avgCorrect", label: "Avg correct" },
+                    { id: "games", label: "Total games" },
+                  ]} />
                   <button
                     onClick={() => setShowBelow50(v => !v)}
-                    className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
+                    className={clsx("btn-chunky rounded-full px-3 py-1.5 text-xs font-bold",
                       showBelow50 ? "bg-red-500 text-white" : "bg-gray-100 text-gray-400 hover:bg-red-50 hover:text-red-500")}>
                     Below 50%
                   </button>
@@ -1410,8 +1435,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     <span className="text-xs text-gray-400">Min games:</span>
                     {[1, 2, 3, 5].map(n => (
                       <button key={n} onClick={() => setMinGames(n)}
-                        className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
-                          minGames === n ? "bg-primary text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}+</button>
+                        className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold",
+                          minGames === n ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}+</button>
                     ))}
                   </div>
                 </div>
@@ -1430,15 +1455,20 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 {topPlayers.map((p, i) => (
                   <DataTableRow key={p.name + i} className={clsx("flex items-center gap-3 px-3 py-2", !showBelow50 && i < 3 && "bg-amber-50/40")}>
                     <div className="w-8 shrink-0 text-center">
-                      {!showBelow50 && i < 3 ? <span className="text-base">{["🥇","🥈","🥉"][i]}</span> : <span className={clsx("inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white", rc[i] || "bg-gray-300")}>{i+1}</span>}
+                      {!showBelow50 && i < 3 ? <RankMedal rank={i + 1} /> : <span className={clsx("inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white", rc[i] || "bg-gray-300")}>{i+1}</span>}
                     </div>
-                    <span className="flex-1 min-w-0 text-sm font-medium text-gray-700 truncate">{p.name}</span>
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <InitialsAvatar name={p.name} />
+                      <span className="truncate text-sm font-bold text-[#0c2233]">{p.name}</span>
+                    </div>
                     <span className="w-16 shrink-0 text-center text-sm text-gray-500">{p.games}</span>
                     <span className="w-20 shrink-0 text-center text-sm font-bold text-gray-700">{topMetric === "avgPts" ? p.avgPts : topMetric === "avgCorrect" ? p.avgCorrect : p.totalPts}</span>
                     <div className="w-36 shrink-0 flex justify-end"><AccBar v={p.acc}/></div>
                   </DataTableRow>
                 ))}
-                {topPlayers.length === 0 && <p className="text-sm text-gray-400 text-center py-8">{showBelow50 ? "No players below 50% accuracy found" : `No players with ${minGames}+ games yet`}</p>}
+                {topPlayers.length === 0 && <ManagerEmptyState emoji="🎯"
+                  title={showBelow50 ? "No players below 50% accuracy" : `No players with ${minGames}+ games yet`}
+                  detail="Try a wider period or a different filter." />}
               </DataTable>
             </div>
           )}
@@ -1453,13 +1483,13 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     <p className="text-sm text-gray-400 mt-1">{pLabel}</p>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <div className="flex rounded-lg overflow-hidden border border-gray-200">
-                      <button onClick={() => setWeeklyTab("region")} className={clsx("px-3 py-1.5 text-xs font-semibold transition-colors", weeklyTab === "region" ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>By Region</button>
-                      <button onClick={() => setWeeklyTab("group")} className={clsx("px-3 py-1.5 text-xs font-semibold transition-colors border-l border-gray-200", weeklyTab === "group" ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>By Group</button>
-                    </div>
+                    <SegmentedControl label="Leaderboard grouping" value={weeklyTab} onChange={setWeeklyTab} options={[
+                      { id: "region", label: "By Region" },
+                      { id: "group", label: "By Group" },
+                    ]} />
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs text-gray-400">Min:</span>
-                      {[1,2,3,5].map(n => <button key={n} onClick={() => setMinGames(n)} className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors", minGames === n ? "bg-primary text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}+</button>)}
+                      {[1,2,3,5].map(n => <button key={n} onClick={() => setMinGames(n)} className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold", minGames === n ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}+</button>)}
                     </div>
                   </div>
                 </div>
@@ -1468,8 +1498,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               {weeklyTab === "region" && (
                 <div className="p-4 flex flex-col gap-3">
                   <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setRankingCats([])} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingCats.length === 0 ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>All categories</button>
-                    {allCategories.map(cat => <button key={cat} onClick={() => toggleRankingCat(cat)} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingCats.includes(cat) ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>{cat}</button>)}
+                    <button onClick={() => setRankingCats([])} className={clsx("btn-chunky rounded-full px-3 py-1.5 text-xs font-bold", rankingCats.length === 0 ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>All categories</button>
+                    {allCategories.map(cat => <button key={cat} onClick={() => toggleRankingCat(cat)} className={clsx("btn-chunky rounded-full px-3 py-1.5 text-xs font-bold", rankingCats.includes(cat) ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>{cat}</button>)}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     {(["BR", "MY", "CN"] as const).map(region => (
@@ -1477,16 +1507,17 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         <div className="px-4 py-2 flex items-center gap-2 bg-gray-50/60 border-b border-gray-100">
                           <Tag region={region}/><span className="text-sm font-semibold text-gray-700">Top 10</span><span className="ml-auto text-xs text-gray-400">Score · Avg</span>
                         </div>
-                        {(weeklyTop[region] || []).length === 0 ? <div className="py-10 text-sm text-gray-400 text-center">No games in this period</div> : (
+                        {(weeklyTop[region] || []).length === 0 ? <ManagerEmptyState emoji="🏁" title="No games in this period" detail="Try a wider date range." /> : (
                           <DataTable className="m-2">
                             <DataTableHeader className="flex gap-2 px-2">
                               <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-10 text-center">G</TH><TH cls="w-20 text-right">Score</TH><TH cls="w-16 text-right">Acc</TH>
                             </DataTableHeader>
                             {(weeklyTop[region] || []).map((p: any, i: number) => (
                               <DataTableRow key={i} className={clsx("flex items-center gap-2 px-2 py-1.5", i < 3 && "bg-amber-50/50")}>
-                                <div className="w-8 shrink-0 text-center text-sm leading-none">{i < 3 ? ["🥇","🥈","🥉"][i] : <span className="text-xs text-gray-400 font-semibold">{i+1}</span>}</div>
+                                <div className="w-8 shrink-0 text-center text-sm leading-none"><RankMedal rank={i + 1} /></div>
+                                <InitialsAvatar name={p.name} />
                                 <div className="flex-1 min-w-0">
-                                  <div className="text-[13px] font-medium text-gray-700 truncate">{p.name}</div>
+                                  <div className="text-[13px] font-bold text-[#0c2233] truncate">{p.name}</div>
                                   {p.nicknames.length > 0 && <div className="text-xs text-gray-400 truncate">aka {p.nicknames[0]}</div>}
                                 </div>
                                 <div className="w-10 shrink-0 text-center text-sm text-gray-500">{p.games}</div>
@@ -1505,8 +1536,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               {weeklyTab === "group" && (
                 <div className="p-4 flex flex-col gap-3">
                   <div className="flex flex-wrap gap-2">
-                    <button onClick={() => setRankingGroups([])} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingGroups.length === 0 ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>All groups</button>
-                    {(["ATP","ATD","Others"] as const).map(g => <button key={g} onClick={() => toggleRankingGroup(g)} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingGroups.includes(g) ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>{g}</button>)}
+                    <button onClick={() => setRankingGroups([])} className={clsx("btn-chunky rounded-full px-3 py-1.5 text-xs font-bold", rankingGroups.length === 0 ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>All groups</button>
+                    {(["ATP","ATD","Others"] as const).map(g => <button key={g} onClick={() => toggleRankingGroup(g)} className={clsx("btn-chunky rounded-full px-3 py-1.5 text-xs font-bold", rankingGroups.includes(g) ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>{g}</button>)}
                   </div>
                   <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-3">
                     {(["ATP","ATD","Others"] as const).map(g => {
@@ -1516,16 +1547,17 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           <div className="px-4 py-2 flex items-center gap-2 bg-gray-50/60 border-b border-gray-100">
                             <GroupTag group={g}/><span className="text-sm font-semibold text-gray-700">Top 10</span><span className="ml-auto text-xs text-gray-400">Pts</span>
                           </div>
-                          {(weeklyTopByGroup[g] || []).length === 0 ? <div className="py-10 text-sm text-gray-400 text-center">No games in this period</div> : (
+                          {(weeklyTopByGroup[g] || []).length === 0 ? <ManagerEmptyState emoji="🏁" title="No games in this period" detail="Try a wider date range." /> : (
                             <DataTable className="m-2">
                               <DataTableHeader className="flex gap-2 px-2">
                                 <TH cls="w-7 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-10 text-center">G</TH><TH cls="w-20 text-right">Score</TH><TH cls="w-14 text-right">Acc</TH>
                               </DataTableHeader>
                               {(weeklyTopByGroup[g] || []).map((p: any, i: number) => (
                                 <DataTableRow key={i} className={clsx("flex items-center gap-2 px-2 py-1.5", i < 3 && "bg-amber-50/50")}>
-                                  <div className="w-7 shrink-0 text-center text-sm leading-none">{i < 3 ? ["🥇","🥈","🥉"][i] : <span className="text-xs text-gray-400 font-semibold">{i+1}</span>}</div>
+                                  <div className="w-7 shrink-0 text-center text-sm leading-none"><RankMedal rank={i + 1} /></div>
+                                  <InitialsAvatar name={p.name} />
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-[13px] font-medium text-gray-700 truncate">{p.name}</div>
+                                    <div className="text-[13px] font-bold text-[#0c2233] truncate">{p.name}</div>
                                     {p.nicknames.length > 0 && <div className="text-xs text-gray-400 truncate">{p.nicknames[0]}</div>}
                                   </div>
                                   <div className="w-10 shrink-0 text-center text-sm text-gray-500">{p.games}</div><div className="w-20 shrink-0 text-right"><span className="text-[13px] font-bold text-gray-800 tabular-nums">{p.totalPts}</span><span className="block text-[10px] text-gray-400 tabular-nums">{p.avgPts}/game</span></div>
@@ -1561,7 +1593,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       {(["day","month"] as const).map((m, mi) => (
                         <button key={m} onClick={() => setParticipationMode(m)}
                           className={clsx("px-3 py-1.5 text-xs font-semibold transition-colors", mi > 0 ? "border-l border-gray-200" : "",
-                            participationMode === m ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>
+                            participationMode === m ? "bg-[#005f8a] text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>
                           {m === "day" ? "Day" : "Month"}
                         </button>
                       ))}
@@ -1591,7 +1623,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       {(["count","pts","name"] as const).map((s, si) => (
                         <button key={s} onClick={() => setParticipationSort(s)}
                           className={clsx("px-3 py-1.5 text-xs font-semibold transition-colors", si > 0 ? "border-l border-gray-200" : "",
-                            participationSort === s ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>
+                            participationSort === s ? "bg-[#005f8a] text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>
                           {s === "count" ? "Sessions" : s === "pts" ? "Points" : "Name"}
                         </button>
                       ))}
@@ -1673,7 +1705,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   )}
                   <button
                     onClick={() => nonParticipants && downloadCsv("non-participants.csv", nonParticipants.map((r: any) => ({ player: r.display_name || r.real_name, last_classic: r.last_classic || "never", last_solo: r.last_solo || "never" })))}
-                    className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-primary hover:border-primary/40 transition-colors">
+                    className="btn-chunky bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                     Export CSV
                   </button>
                 </div>
@@ -1709,7 +1741,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 <div/>
                 <button onClick={() => { setSoloReport(null); fetchSoloReport(periodRange) }}
                   disabled={soloLoading}
-                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40">
+                  className="btn-chunky flex items-center gap-1.5 bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                   <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
                   Refresh
                 </button>
@@ -1750,7 +1782,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   {/* Quiz breakdown */}
                   <ChartCard title="By Quiz">
                     {qs.length === 0 ? (
-                      <p className="text-sm text-gray-400 text-center py-8">No solo attempts yet</p>
+                      <ManagerEmptyState emoji="🎮" title="No solo attempts yet" detail="Share a solo quiz link to get the first result." />
                     ) : (
                       <DataTable className="flex flex-col">
                         <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
@@ -1798,7 +1830,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         />
                         <button
                           onClick={() => downloadCsv("solo-players.csv", ps.map(p => ({ player: p.display_name || p.real_name, quizzes: p.quizzes_played, attempts: p.total_attempts, correct: p.total_correct, best_points: p.best_points ?? 0, accuracy_pct: Math.round(p.avg_accuracy || 0) })))}
-                          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-primary hover:border-primary/40 transition-colors">
+                          className="btn-chunky bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                           Export CSV
                         </button>
                         {/* O export acima agrega por pessoa e responde "quem foi
@@ -1814,7 +1846,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                               downloadCsv("solo-answers.csv", r.rows)
                             })
                           }}
-                          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-primary hover:border-primary/40 transition-colors">
+                          className="btn-chunky bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                           Export answers
                         </button>
                       </div>
@@ -1892,7 +1924,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 <div/>
                 <button onClick={() => { setSoloReport(null); fetchSoloReport(periodRange) }}
                   disabled={soloLoading}
-                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40">
+                  className="btn-chunky flex items-center gap-1.5 bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                   <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
                   Refresh
                 </button>
@@ -1933,7 +1965,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   {/* Quiz breakdown */}
                   <ChartCard title="By Quiz">
                     {qs.length === 0 ? (
-                      <p className="text-sm text-gray-400 text-center py-8">No classic sessions yet</p>
+                      <ManagerEmptyState emoji="🏁" title="No classic sessions yet" detail="Start a live game or try a wider date range." />
                     ) : (
                       <DataTable className="flex flex-col">
                         <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
@@ -1973,7 +2005,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         />
                         <button
                           onClick={() => downloadCsv("classic-players.csv", ps.map(p => ({ player: p.display_name || p.real_name, games: p.games_played, avg_rank: Math.round(p.avg_rank || 0), correct: p.total_correct, best_points: p.best_points ?? 0, accuracy_pct: Math.round(p.avg_accuracy || 0) })))}
-                          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-primary hover:border-primary/40 transition-colors">
+                          className="btn-chunky bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                           Export CSV
                         </button>
                       </div>
@@ -2079,12 +2111,12 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         <label className={clsx("flex cursor-pointer select-none items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors",
                           combinedMinGames ? "border-primary/40 bg-primary/5 text-primary" : "border-gray-200 bg-white text-gray-500 hover:text-gray-700")}
                           title="Hide players with fewer than 3 games — single-game 100% scores distort accuracy rankings">
-                          <input type="checkbox" checked={combinedMinGames} onChange={e => setCombinedMinGames(e.target.checked)} className="h-3 w-3 accent-primary" />
+                          <input type="checkbox" checked={combinedMinGames} onChange={e => setCombinedMinGames(e.target.checked)} role="switch" className="toggle-chunky" />
                           ≥ 3 games
                         </label>
                         <button
                           onClick={() => downloadCsv("all-players.csv", sorted.map(r => ({ player: r.name, classic_games: r.team_games, classic_accuracy_pct: Math.round(r.team_acc), solo_attempts: r.solo_games, solo_accuracy_pct: Math.round(r.solo_acc) })))}
-                          className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-primary hover:border-primary/40 transition-colors">
+                          className="btn-chunky bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                           Export CSV
                         </button>
                       </div>
@@ -2160,7 +2192,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           <svg width="14" height="14" fill="none" stroke="#cbd5e1" strokeWidth="2.5" viewBox="0 0 24 24" className="shrink-0"><path d="M9 18l6-6-6-6"/></svg>
                         </div>
                         <button onClick={() => setExpandedSession(isExpanded ? null : s.sessionId)}
-                          className={clsx("shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                          className={clsx("btn-chunky shrink-0 px-3 py-1.5 text-xs font-semibold",
                             cancelled.length > 0 ? "bg-red-100 text-red-700 hover:bg-red-200" : isExpanded ? "bg-primary/10 text-primary" : "bg-gray-200 text-gray-500 hover:bg-gray-300")}>
                           {isExpanded ? "▲ Close" : `Questions${cancelled.length > 0 ? ` (${cancelled.length}✕)` : ""}`}
                         </button>
@@ -2178,7 +2210,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                   {isCancelled && <span className="ml-2 rounded bg-red-200 px-1.5 py-0.5 text-xs font-bold text-red-700">CANCELLED</span>}
                                 </span>
                                 <button onClick={() => toggleCancelQuestion(s.id, qi)}
-                                  className={clsx("ml-4 shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                                  className={clsx("btn-chunky ml-4 shrink-0 px-3 py-1.5 text-xs font-semibold",
                                     isCancelled ? "bg-red-100 text-red-600 hover:bg-red-200" : "bg-gray-100 text-gray-500 hover:bg-red-50 hover:text-red-600")}>
                                   {isCancelled ? "Restore" : "Cancel Q"}
                                 </button>
@@ -2190,7 +2222,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     </div>
                   )
                 })}
-                {recent.length === 0 && <p className="text-sm text-gray-400 text-center py-12">No sessions played yet</p>}
+                {recent.length === 0 && <ManagerEmptyState emoji="🎮" title="No sessions played yet" detail="Start a game to see it here." />}
               </div>
             </div>
           )}
@@ -2208,28 +2240,24 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {([[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]] as const).map(([d, label], i) => (
                       <button key={d} onClick={() => setDiffDays(d)}
                         className={clsx("px-3 py-1 text-xs font-semibold transition-colors", i > 0 ? "border-l border-gray-200" : "",
-                          diffDays === d ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
+                          diffDays === d ? "bg-[#005f8a] text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
                     ))}
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-gray-400">Min error:</span>
                     {[0, 30, 50, 70].map(n => (
                       <button key={n} onClick={() => setBankMinError(n)}
-                        className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold transition-colors",
-                          bankMinError === n ? "bg-primary text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}%+</button>
+                        className={clsx("btn-chunky rounded-full px-2.5 py-1.5 text-xs font-bold",
+                          bankMinError === n ? "bg-[#005f8a] text-white" : "bg-gray-100 text-gray-400 hover:bg-gray-200")}>{n}%+</button>
                     ))}
                   </div>
-                  <div className="flex rounded-lg overflow-hidden border border-gray-200">
-                    {([["all", "All"], ["unplayed", "Not played"], ["played", "Played"], ["selected", "Selected"]] as const).map(([k, label], i) => (
-                      <button key={k} onClick={() => { setBankShow(k); setBankLimit(300) }}
-                        className={clsx("px-3 py-1 text-xs font-semibold transition-colors", i > 0 ? "border-l border-gray-200" : "",
-                          bankShow === k ? "bg-primary text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
-                    ))}
-                  </div>
-                  <input value={bankSearch} onChange={e => { setBankSearch(e.target.value); setBankLimit(300) }} placeholder="Search question or quiz…"
-                    className="w-56 rounded-lg border border-gray-200 px-3 py-1 text-xs text-gray-700 outline-none focus:border-primary" />
+                  <SegmentedControl label="Question status" value={bankShow}
+                    onChange={value => { setBankShow(value); setBankLimit(300) }}
+                    options={[{ id: "all", label: "All" }, { id: "unplayed", label: "Not played" }, { id: "played", label: "Played" }, { id: "selected", label: "Selected" }]} />
+                  <input value={bankSearch} onChange={e => { setBankSearch(e.target.value); setBankLimit(300) }} aria-label="Search question bank" placeholder="Find a question or quiz…"
+                    className="input-chunky w-56 px-3 py-1 text-xs" />
                   <button onClick={() => { setBankQuestions(null); fetchBankQuestions() }} disabled={bankLoading}
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40">
+                    className="btn-chunky flex items-center gap-1.5 bg-[#edf4f8] px-3 py-1.5 text-xs font-bold text-[#005f8a]">
                     <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
                     Refresh
                   </button>
@@ -2263,22 +2291,24 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         {hiddenSelected > 0 && <button onClick={() => setBankShow("selected")} className="text-xs font-semibold text-amber-600 underline">{hiddenSelected} not on screen — review</button>}
                         <select value={bankRegion || (rFilter !== "all" ? ({ BR: "Brazil (BR)", MY: "Malaysia (MY)", CN: "China (CN)" } as any)[rFilter] || "" : "")}
                           onChange={e => setBankRegion(e.target.value)}
-                          className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700 outline-none focus:border-primary">
+                          aria-label="Quiz region" className="input-chunky px-2 py-1.5 text-sm">
                           <option value="">Region: same as the questions</option>
                           {["Brazil (BR)", "Malaysia (MY)", "China (CN)", "Global (All teams)"].map(r => <option key={r} value={r}>{r}</option>)}
                         </select>
                         <input value={bankTitle} onChange={e => setBankTitle(e.target.value)}
-                          className="flex-1 min-w-40 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-primary"
-                          placeholder="Quiz name (required)" />
+                          aria-label="Quiz name"
+                          className="input-chunky flex-1 min-w-40 px-3 py-1.5 text-sm"
+                          placeholder="Give your quiz a name" />
                         <input value={bankAuthor} onChange={e => setBankAuthor(e.target.value)}
-                          className="w-48 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 outline-none focus:border-primary"
-                          placeholder="Author (required)" />
+                          aria-label="Quiz author"
+                          className="input-chunky w-48 px-3 py-1.5 text-sm"
+                          placeholder="Who made this quiz?" />
                         <button onClick={saveBankQuiz} disabled={bankSaving}
-                          className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-50 hover:bg-primary/90 transition-colors">
+                          className="btn-chunky bg-[#005f8a] px-4 py-1.5 text-sm font-semibold text-white">
                           {bankSaving ? "Saving…" : "Create Quiz"}
                         </button>
-                        <button onClick={() => setBankSelected(new Set())} className="text-sm text-gray-400 hover:text-gray-600 transition-colors">Clear</button>
-                        {bankError && <span className="w-full text-xs font-medium text-red-500">{bankError}</span>}
+                        <button onClick={() => setBankSelected(new Set())} className="btn-chunky bg-white px-3 py-1.5 text-sm font-bold text-[#496375]">Clear</button>
+                        {bankError && <span role="alert" className="w-full text-xs font-bold text-red-700">{bankError} 🤔</span>}
                       </div>
                     )}
                     {bankSaved && (
@@ -2287,8 +2317,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         Quiz saved: <span className="font-bold">{bankSaved.subject}</span>
                         <span className="text-green-600/80">— you can find it in My Quizzes</span>
                         <button onClick={() => { setActiveView("quizzes"); setBankSaved(null) }}
-                          className="rounded-lg bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700 transition-colors">Open My Quizzes</button>
-                        <button onClick={() => setBankSaved(null)} className="ml-auto text-green-400 hover:text-green-600">✕</button>
+                          className="btn-chunky bg-[#286015] px-3 py-1.5 text-xs font-semibold text-white">Open My Quizzes</button>
+                        <button onClick={() => setBankSaved(null)} className="btn-chunky ml-auto bg-white px-2 py-1 text-green-700" aria-label="Dismiss quiz saved">✕</button>
                       </div>
                     )}
                     {/* Header */}
@@ -2336,7 +2366,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           )
                         })}
                         {filtered_dq.length > shown.length && (
-                          <button onClick={() => setBankLimit(l => l + 300)} className="w-full py-3 text-sm font-semibold text-primary hover:bg-primary/5">
+                          <button onClick={() => setBankLimit(l => l + 300)} className="btn-chunky w-full bg-[#edf4f8] py-3 text-sm font-bold text-[#005f8a]">
                             Show {Math.min(300, filtered_dq.length - shown.length)} more
                           </button>
                         )}

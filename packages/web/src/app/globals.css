@@ -23,6 +23,7 @@
     --radius-pill: 999px;
     --chunk-depth: 4px;
     --chunk-shadow: inset 0 calc(-1 * var(--chunk-depth)) 0 rgb(12 34 51 / 0.22);
+    --card-shadow: inset 0 -5px 0 rgb(0 63 92 / 0.08), 0 8px 24px -12px rgb(0 63 92 / 0.24);
     --spring-fast: 160ms;
     --spring-pop: 340ms;
     --spring-ease: cubic-bezier(0.2, 0.8, 0.3, 1.25);
@@ -151,7 +152,7 @@
 
   .card-pop {
     border-radius: var(--radius-card);
-    box-shadow: inset 0 -5px 0 rgb(0 63 92 / 0.08), 0 8px 24px -12px rgb(0 63 92 / 0.24);
+    box-shadow: var(--card-shadow);
   }
 
   .chip {

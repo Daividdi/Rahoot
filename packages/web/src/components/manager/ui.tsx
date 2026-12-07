@@ -1,5 +1,7 @@
 import clsx from "clsx"
-import type { ComponentPropsWithoutRef, ReactNode } from "react"
+import { motion, LayoutGroup, useReducedMotion } from "motion/react"
+import { useId } from "react"
+import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from "react"
 import styles from "./ui.module.css"
 
 export function KpiCard({
@@ -87,7 +89,7 @@ export function ChartCard({
 }
 
 export function DataTable({ className, ...props }: ComponentPropsWithoutRef<"div">) {
-  return <div {...props} className={clsx(styles.card, styles.table, className)} />
+  return <div {...props} className={clsx("card-pop", styles.card, styles.table, className)} />
 }
 
 export function DataTableHeader({ className, ...props }: ComponentPropsWithoutRef<"div">) {
@@ -96,4 +98,131 @@ export function DataTableHeader({ className, ...props }: ComponentPropsWithoutRe
 
 export function DataTableRow({ className, ...props }: ComponentPropsWithoutRef<"div">) {
   return <div {...props} className={clsx(styles.tableRow, className)} />
+}
+
+const managerSpring = { type: "spring", stiffness: 470, damping: 33 } as const
+
+export function SegmentedControl<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string
+  options: readonly { id: T; label: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  const id = useId()
+  const reducedMotion = useReducedMotion()
+  return (
+    <LayoutGroup id={id}>
+      <div className={styles.segmented} role="group" aria-label={label}>
+        {options.map(option => (
+          <button
+            type="button"
+            key={option.id}
+            aria-pressed={option.id === value}
+            onClick={() => onChange(option.id)}
+            className={styles.segment}
+          >
+            {option.id === value && (
+              <motion.span
+                aria-hidden="true"
+                className={styles.segmentThumb}
+                layoutId={reducedMotion ? undefined : "segment-thumb"}
+                transition={managerSpring}
+              />
+            )}
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </LayoutGroup>
+  )
+}
+
+const avatarColors = [
+  ["#d9f3ff", "#005285"],
+  ["#fff0ae", "#6d4d00"],
+  ["#e2f5d8", "#286015"],
+  ["#fde1eb", "#922142"],
+  ["#eae5ff", "#4d3692"],
+]
+
+export function InitialsAvatar({ name }: { name: string }) {
+  const words = name.trim().split(/\s+/)
+  const first = Array.from(words[0] || "")[0] || "?"
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] || "" : ""
+  const colorIndex = Array.from(name).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0) % avatarColors.length
+  const [bg, ink] = avatarColors[colorIndex]
+  return (
+    <span aria-hidden="true" className={styles.avatar} style={{ "--avatar-bg": bg, "--avatar-ink": ink } as CSSProperties}>
+      {`${first}${last}`.toUpperCase()}
+    </span>
+  )
+}
+
+export function RankMedal({ rank }: { rank: number }) {
+  const medal = ["🥇", "🥈", "🥉"][rank - 1]
+  return medal ? <span aria-label={`Rank ${rank}`} role="img" className="text-base">{medal}</span> : <span>{rank}</span>
+}
+
+export function ProgressPill({ value, track = true }: { value: number; track?: boolean }) {
+  const [bg, ink] = value >= 70 ? ["#e2f5d8", "#286015"] : value >= 50 ? ["#d9f3ff", "#005285"]
+    : value >= 35 ? ["#fff0ae", "#6d4d00"] : ["#fde1eb", "#922142"]
+  return (
+    <span className={styles.progressPill} style={{ "--progress-bg": bg, "--progress-ink": ink } as CSSProperties}>
+      {track && <span className={styles.progressTrack} aria-hidden="true">
+        <span style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+      </span>}
+      {value}%
+    </span>
+  )
+}
+
+export function ManagerEmptyState({ emoji, title, detail }: { emoji: string; title: string; detail?: string }) {
+  const reducedMotion = useReducedMotion()
+  return (
+    <div className="mx-auto max-w-sm px-4 py-7 text-center">
+      <motion.div
+        aria-hidden="true"
+        className={styles.emptyIllustration}
+        initial={reducedMotion ? false : { scale: .85, rotate: -8 }}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={managerSpring}
+      >
+        {emoji}
+      </motion.div>
+      <p className="text-sm font-extrabold text-[#003f5c]">{title}</p>
+      {detail && <p className="mt-1 text-xs leading-5 font-semibold text-[#496375]">{detail}</p>}
+    </div>
+  )
+}
+
+const quizGradients = [
+  "linear-gradient(135deg, #0a78b0, #003f5c 80%)",
+  "linear-gradient(135deg, #26890c, #16502b 82%)",
+  "linear-gradient(135deg, #d89e00, #6c4500 88%)",
+  "linear-gradient(135deg, #e21b3c, #7a1434 80%)",
+  "linear-gradient(135deg, #1368ce, #243482 84%)",
+]
+
+const quizCategoryColors: Record<string, number> = {
+  general: 0,
+  "tooth anatomy": 1,
+  orthodontics: 4,
+  "rule refresh": 2,
+  "weekly review": 0,
+  "quality check": 3,
+  "dental anatomy": 1,
+  introduction: 4,
+  reinforcement: 2,
+  custom: 3,
+}
+
+export function quizCoverStyle(category?: string) {
+  const key = category?.trim().toLowerCase() || "general"
+  const index = quizCategoryColors[key] ?? Array.from(key).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0) % quizGradients.length
+  return { index, background: quizGradients[index] }
 }
