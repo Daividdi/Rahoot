@@ -1552,7 +1552,15 @@ io.on("connection", (socket) => {
         id,
         subject: String(src.subject || "Copied quiz"),
         createdBy: author,
-        region: canonicalRegion(args?.targetRegion) || src.region || "Global (All teams)",
+        // The copy belongs to this server's region (the most common one in the library),
+        // so the region filter here shows it.
+        region: canonicalRegion(args?.targetRegion) || (() => {
+          const tally: Record<string, number> = {}
+          for (const f of fs.readdirSync(dir).filter((x: string) => x.endsWith(".json"))) {
+            try { const r = JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8")).region; if (r) tally[r] = (tally[r] || 0) + 1 } catch {}
+          }
+          return Object.entries(tally).sort((x, y) => y[1] - x[1])[0]?.[0] || ""
+        })() || "Global (All teams)",
         category: src.category || undefined,
         group: src.group || undefined,
         createdAt: now.toLocaleDateString("en-GB") + ", " + now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
