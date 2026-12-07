@@ -17,12 +17,21 @@ const Home = () => {
     }
   }, [connect, isConnected])
 
+  // Landing on the home page again ends any join that was in flight.
+  useEffect(() => {
+    try { sessionStorage.removeItem("rahoot_home_join") } catch {}
+  }, [])
+
   useEvent("game:errorMessage", (message) => {
     if (player && !player.username) toast.error(message)
   })
 
   // Only a room join that still needs an identity opens the avatar picker.
+  // A join started from the signed-in profile card is already on its way to /game.
   if (player && !player.username) {
+    let fromHome = false
+    try { fromHome = !!sessionStorage.getItem("rahoot_home_join") } catch {}
+    if (fromHome) return null
     return <Username />
   }
 

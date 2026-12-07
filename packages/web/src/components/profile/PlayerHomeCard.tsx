@@ -104,6 +104,7 @@ function clearStoredName(): void {
     localStorage.removeItem(STORAGE_KEY)
     localStorage.removeItem(ACCOUNT_KEY)
     localStorage.removeItem(KEEP_KEY)
+    localStorage.removeItem(ACCOUNT_KEY)
   } catch {}
 }
 
@@ -190,11 +191,13 @@ const PlayerHomeCard = () => {
 
   // Auto-join if ?pin=XXXXXX in URL (Moodle embed, direct link)
   useEffect(() => {
-    const pinCode = searchParams.get("pin")
-    if (!isConnected || !pinCode || hasAutoJoinedRef.current) return
+    // Wait for the sign-in: joining without a name leaves the page with nothing to show.
+    const pinCode = (searchParams.get("pin") || "").replace(/\D/g, "")
+    if (!isConnected || !pinCode || !storedName || hasAutoJoinedRef.current) return
+    setPin(pinCode)
     socket?.emit("player:join", pinCode)
     hasAutoJoinedRef.current = true
-  }, [searchParams, isConnected, socket])
+  }, [searchParams, isConnected, socket, storedName])
 
   // Fetch profile when socket is connected and we have a stored name
   useEffect(() => {

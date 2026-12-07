@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+  <defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="90"/></filter></defs>
+  <rect width="1600" height="900" fill="#f3f7fa"/>
+  <g filter="url(#b)">
+    <circle cx="140" cy="80" r="260" fill="#bfe6f7" opacity=".7"/>
+    <circle cx="1480" cy="840" r="300" fill="#d9ecf7"/>
+    <circle cx="1380" cy="90" r="170" fill="#fff1a8" opacity=".55"/>
+  </g>
+  <g fill="none" stroke="#009edf" stroke-width="3" opacity=".06">
+    <path d="M120 720 l60 -104 l60 104 z"/>
+    <rect x="1400" y="330" width="80" height="80" rx="10" transform="rotate(45 1440 370)"/>
+    <circle cx="1240" cy="700" r="40"/>
+  </g>
+</svg>

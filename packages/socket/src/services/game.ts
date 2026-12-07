@@ -176,12 +176,10 @@ class Game {
     let isAlreadyConnected = this.players.find(
       (p) => p.clientId === socket.handshake.auth.clientId,
     )
-    // The same network account from another browser or PC takes its place over
-    // (newest wins) instead of showing the person twice in the room.
+    // The same signed-in network account from another browser or PC takes its
+    // place over (newest wins) instead of showing the person twice.
     if (!isAlreadyConnected && acct) {
-      isAlreadyConnected = this.players.find(
-        (p) => (p as any).account === acct && (p.realName || "") === (realName || username),
-      )
+      isAlreadyConnected = this.players.find((p) => (p as any).account === acct)
       if (isAlreadyConnected) isAlreadyConnected.clientId = socket.handshake.auth.clientId
     }
 
@@ -226,7 +224,7 @@ class Game {
     socket.emit("game:successJoin", this.gameId)
 
     // Someone who joins after the start lands on the current screen (the question
-    // with the time left, or "waiting for the next question") instead of nothing.
+    // with the time left, or a wait screen) instead of nothing.
     if (this.started) {
       const status = this.statusForReturningPlayer(socket.id)
       socket.emit("game:status", status.name === STATUS.WAIT || status.name === STATUS.SELECT_ANSWER

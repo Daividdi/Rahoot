@@ -339,6 +339,9 @@ function saveGameResults(quizId: string, stats: any[], gid: string | null) {
     }
 }
 
+// Browser (clientId) -> network account it signed in with during this server run.
+const verifiedAccounts = new Map<string, string>()
+
 io.on("connection", (socket) => {
   console.log(`A user connected: socketId: ${socket.id}, clientId: ${socket.handshake.auth.clientId}`)
 
@@ -444,7 +447,7 @@ io.on("connection", (socket) => {
       }
     } catch {}
     withGame(gameId, socket, (game) => {
-      game.join(socket, data.username, data.deviceInfo, correctedRealName, data.avatarUrl, typeof data.account === "string" ? data.account : "")
+      game.join(socket, data.username, data.deviceInfo, correctedRealName, data.avatarUrl, verifiedAccounts.get(socket.handshake.auth.clientId) || "")
       // If the name was corrected by the manager, tell the player's browser to update localStorage
       if (correctedRealName !== data.realName) {
         socket.emit("player:nameCorrection" as any, correctedRealName)
@@ -1223,6 +1226,9 @@ io.on("connection", (socket) => {
       const result = await ldapAuthenticate(String(username).trim(), String(password))
       if (!result.ok) { recordFailure(acctKey); if (ipKey) recordFailure(ipKey) }
       if (result.ok) {
+        // The account this browser proved at AD sign-in; used to recognise the
+        // same person joining from a second browser (never taken from the page).
+        if (socket.handshake.auth.clientId) verifiedAccounts.set(String(socket.handshake.auth.clientId), result.account.toLowerCase())
         if (result.displayName) try {
           const now = new Date().toISOString()
           db().prepare(`

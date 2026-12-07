@@ -19,6 +19,13 @@ const Room = () => {
     setError(message.startsWith("Room not found") ? "That code didn’t match a room. Check with your host." : message)
   })
 
+  useEvent("game:errorMessage", () => {
+    requestAnimationFrame(() => {
+      const field = document.getElementById("room-pin") as HTMLInputElement | null
+      field?.focus(); field?.select()
+    })
+  })
+
   useEvent("game:successRoom", (gameId) => {
     join(gameId)
   })
@@ -53,6 +60,8 @@ const Room = () => {
           <p className="text-sm text-[#526b7e]">Enter the PIN shown on your host’s screen.</p>
         </div>
         <Input
+          id="room-pin"
+          onFocus={(event) => event.currentTarget.select()}
           aria-label="Game PIN"
           aria-describedby="join-pin-feedback"
           aria-invalid={Boolean(error)}
