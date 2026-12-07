@@ -18,6 +18,7 @@ import { usePlayerStore } from "@rahoot/web/stores/player"
 import { useQuestionStore } from "@rahoot/web/stores/question"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect } from "react"
+import StatusPanel from "@rahoot/web/components/StatusPanel"
 import toast from "react-hot-toast"
 
 const PLAYER_STATES = new Set([
@@ -80,6 +81,37 @@ const Game = () => {
     }
   }, [socket, gameIdParam])
 
+  // No screen yet (a lost message, a slow server): ask again with a growing
+  // pause instead of leaving the player on an empty page.
+  useEffect(() => {
+    if (!socket || !gameIdParam || status) return undefined
+    let delay = 1500
+    let timer: ReturnType<typeof setTimeout>
+    const retry = () => {
+      if (socket.connected) socket.emit("player:reconnect", { gameId: gameIdParam })
+      delay = Math.min(delay * 2, 10000)
+      timer = setTimeout(retry, delay)
+    }
+    timer = setTimeout(retry, delay)
+    return () => clearTimeout(timer)
+  }, [socket, gameIdParam, status])
+
+  // The Back button used to drop players out of a running game (the game page
+  // replaces the home page in history, so Back left the site). Now Back asks first.
+  useEffect(() => {
+    if (!gameIdParam) return undefined
+    window.history.pushState({ rahootGame: gameIdParam }, "")
+    const onPop = () => {
+      if (window.confirm("Leave the game? You can come back with the same PIN while it runs.")) {
+        router.replace("/")
+      } else {
+        window.history.pushState({ rahootGame: gameIdParam }, "")
+      }
+    }
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [gameIdParam, router])
+
   if (!gameIdParam) {
     return null
   }
@@ -124,6 +156,14 @@ const Game = () => {
     case STATUS.REVIEW_QUESTIONS:
       component = <ReviewQuestions data={status.data} />
       break
+  }
+
+  if (!component) {
+    component = (
+      <div className="flex flex-1 items-center justify-center p-8">
+        <StatusPanel kind="loading" title="Getting you into the game…" />
+      </div>
+    )
   }
 
   const lobby = status?.name === STATUS.WAIT && !/answer|result|question|next/i.test(String((status.data as any)?.text || ""))

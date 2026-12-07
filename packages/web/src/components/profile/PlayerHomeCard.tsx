@@ -205,7 +205,7 @@ const PlayerHomeCard = () => {
 
   const loginToRoom = (gameId: string, name: string) => {
     const username = abbreviateName(name)
-    const data = { username, realName: name, avatarUrl: getStoredAvatarUrl() }
+    const data = { username, realName: name, avatarUrl: getStoredAvatarUrl(), account: (() => { try { return sessionStorage.getItem(ACCOUNT_KEY) || localStorage.getItem(ACCOUNT_KEY) || "" } catch { return "" } })() }
     pendingRoomRef.current = { gameId, username }
     socket?.emit("player:login", { gameId, data })
   }
@@ -243,6 +243,12 @@ const PlayerHomeCard = () => {
 
   useEvent("game:errorMessage", (message) => {
     setPinError(message.startsWith("Room not found") ? "That code didn’t match a room. Ask your host for the current PIN." : message)
+    // Select the wrong code so typing the right one replaces it (a full field
+    // otherwise ignores new digits and looks frozen).
+    requestAnimationFrame(() => {
+      const field = document.getElementById("profile-pin") as HTMLInputElement | null
+      field?.focus(); field?.select()
+    })
   })
 
   const handleJoin = useCallback(() => {
@@ -426,6 +432,8 @@ const PlayerHomeCard = () => {
         <form onSubmit={(event) => { event.preventDefault(); handleJoin() }}>
           <div className="flex items-stretch gap-2">
             <Input
+              id="profile-pin"
+              onFocus={(event) => event.currentTarget.select()}
               aria-label="Game code"
               aria-describedby="profile-pin-error"
               aria-invalid={Boolean(pinError)}

@@ -229,7 +229,7 @@ const Username = () => {
 
     ;(socket as any)?.emit("player:login", {
       gameId,
-      data: { username: nickname.trim(), realName: finalRealName, avatarUrl },
+      data: { username: nickname.trim(), realName: finalRealName, avatarUrl, account: (() => { try { return sessionStorage.getItem(ACCOUNT_KEY) || localStorage.getItem(ACCOUNT_KEY) || "" } catch { return "" } })() },
     })
   }
 

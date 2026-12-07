@@ -426,7 +426,8 @@ io.on("connection", (socket) => {
   socket.on("player:join", (inviteCode) => {
     const result = inviteCodeValidator.safeParse(inviteCode)
     if (result.error) { socket.emit("game:errorMessage", result.error.issues[0].message); return; }
-    const game = registry.getGameByInviteCode(inviteCode)
+    const game = registry.getGameByInviteCode(result.data as string)
+    if (game?.finished) { socket.emit("game:errorMessage", "This game has already ended. Ask the host for the new code."); return; }
     if (!game) { socket.emit("game:errorMessage", "Room not found. The code may have changed: ask the host for the current code."); return; }
     socket.emit("game:successRoom", game.gameId)
   })
@@ -443,7 +444,7 @@ io.on("connection", (socket) => {
       }
     } catch {}
     withGame(gameId, socket, (game) => {
-      game.join(socket, data.username, data.deviceInfo, correctedRealName, data.avatarUrl)
+      game.join(socket, data.username, data.deviceInfo, correctedRealName, data.avatarUrl, typeof data.account === "string" ? data.account : "")
       // If the name was corrected by the manager, tell the player's browser to update localStorage
       if (correctedRealName !== data.realName) {
         socket.emit("player:nameCorrection" as any, correctedRealName)
