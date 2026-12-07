@@ -1,8 +1,41 @@
 import clsx from "clsx"
-import { motion, LayoutGroup, useReducedMotion } from "motion/react"
-import { useId } from "react"
+import { animate, motion, LayoutGroup, useMotionValue, useReducedMotion, useTransform } from "motion/react"
+import { useEffect, useId } from "react"
 import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from "react"
 import styles from "./ui.module.css"
+
+function KpiCounter({ value, suffix, fractionDigits, localized }: {
+  value: number
+  suffix: string
+  fractionDigits: number
+  localized: boolean
+}) {
+  const reducedMotion = useReducedMotion()
+  const number = useMotionValue(0)
+  const format = (current: number) => {
+    const factor = 10 ** fractionDigits
+    const rounded = Math.round(current * factor) / factor
+    return `${localized ? rounded.toLocaleString() : rounded}${suffix}`
+  }
+  const display = useTransform(number, format)
+
+  useEffect(() => {
+    if (reducedMotion) {
+      number.set(value)
+      return
+    }
+    const controls = animate(number, value, { duration: .56, ease: "easeOut" })
+    return () => controls.stop()
+  }, [number, reducedMotion, value])
+
+  if (reducedMotion) return format(value)
+  return (
+    <>
+      <span className="sr-only">{format(value)}</span>
+      <motion.span aria-hidden="true">{display}</motion.span>
+    </>
+  )
+}
 
 export function KpiCard({
   label,
@@ -11,6 +44,7 @@ export function KpiCard({
   icon,
   delta,
   series,
+  count,
 }: {
   label: string
   value: ReactNode
@@ -18,18 +52,24 @@ export function KpiCard({
   icon?: ReactNode
   delta?: { value: number; unit?: string; comparedWith: string }
   series?: readonly number[]
+  count?: { value: number; suffix?: string; fractionDigits?: number; localized?: boolean }
 }) {
   const points = series?.slice(-12) ?? []
-  const max = Math.max(...points, 1)
+  const highest = Math.max(...points, 0)
+  const peakIndex = highest > 0 ? points.lastIndexOf(highest) : -1
+  const max = Math.max(highest, 1)
 
-
-return (
-    <div className={clsx(styles.card, "flex min-w-0 flex-col gap-2 p-5")}>
+  return (
+    <div className={clsx(styles.card, "card-pop flex min-w-0 flex-col gap-2 p-5")}>
       <div className="flex min-h-7 items-center justify-between gap-2">
         <span className="text-[11px] leading-tight font-extrabold tracking-[.1em] text-[#5d7182] uppercase">{label}</span>
         {icon}
       </div>
-      <div className="text-[40px] leading-none font-black tracking-[-.04em] text-[#0c2233] tabular-nums">{value}</div>
+      <div className="text-[40px] leading-none font-black tracking-[-.04em] text-[#0c2233] tabular-nums">
+        {count && Number.isFinite(count.value)
+          ? <KpiCounter value={count.value} suffix={count.suffix ?? ""} fractionDigits={count.fractionDigits ?? 0} localized={count.localized ?? false} />
+          : value}
+      </div>
       {detail && <div className="text-xs leading-5 font-semibold text-[#5d7182]">{detail}</div>}
       {delta && (
         <span
@@ -51,9 +91,12 @@ return (
           {points.map((point, index) => (
             <span
               key={index}
-              className={clsx("max-w-4 min-w-0 flex-1 rounded-t-sm", index === points.length - 1 ? "bg-[#009edf]" : "bg-[#bfe6f7]")}
+              className={clsx("relative max-w-4 min-w-0 flex-1 rounded-t-sm", index === peakIndex ? "bg-[#ffd60a]"
+                : index === points.length - 1 ? "bg-[#009edf]" : "bg-[#bfe6f7]")}
               style={{ height: `${Math.max(6, point / max * 100)}%` }}
-            />
+            >
+              {index === peakIndex && <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 text-[10px] font-black text-[#815a00]">✦</span>}
+            </span>
           ))}
         </div>
       )}
@@ -75,7 +118,7 @@ export function ChartCard({
   children: ReactNode
 }) {
   return (
-    <section className={clsx(styles.card, "min-w-0 p-5", className)}>
+    <section className={clsx(styles.card, "card-pop min-w-0 p-5", className)}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div>
           <h3 className="text-base font-extrabold text-[#0c2233]">{title}</h3>
@@ -222,7 +265,9 @@ const quizCategoryColors: Record<string, number> = {
 }
 
 export function quizCoverStyle(category?: string) {
-  const key = category?.trim().toLowerCase() || "general"
-  const index = quizCategoryColors[key] ?? Array.from(key).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0) % quizGradients.length
+  const key = (typeof category === "string" ? category.trim().toLowerCase() : "") || "general"
+  const configured = Object.hasOwn(quizCategoryColors, key) ? quizCategoryColors[key] : undefined
+  const colorHash = Array.from(key).reduce((sum, char) => sum + (char.codePointAt(0) ?? 0), 0)
+  const index = configured ?? colorHash % quizGradients.length
   return { index, background: quizGradients[index] }
 }

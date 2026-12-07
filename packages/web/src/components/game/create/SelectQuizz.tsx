@@ -892,7 +892,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
           const lastPlayed = quizz.lastPlayedAt
             || (quizz.lastSoloAt ? new Date(quizz.lastSoloAt).toLocaleDateString("en-US") + " (solo)" : "")
           const isSelected = selected === quizz.id
-          const category = quizz.category || "General"
+          const category = typeof quizz.category === "string" ? quizz.category.trim() || "General" : "General"
           const { index, background } = quizCoverStyle(category)
           const questionCount = quizz.questions?.length || 0
           return (

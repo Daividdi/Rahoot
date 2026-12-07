@@ -1225,15 +1225,19 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
           {activeView === "overview" && (<>
 
             <div className="grid grid-cols-4 gap-4">
-              <KpiCard label="Total Quizzes" value={metrics.total}
+              <KpiCard label="Total Quizzes" value={metrics.total} count={{ value: metrics.total }}
+                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#e6f5fc]">🧩</span>}
                 detail={<>{metrics.questions} questions<br />{kpi.sessions} sessions played</>} />
-              <KpiCard label="Participations" value={kpi.participations.toLocaleString()}
+              <KpiCard label="Participations" value={kpi.participations.toLocaleString()} count={{ value: kpi.participations, localized: true }}
+                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#e6f5fc]">👋</span>}
                 detail={<>{kpi.unique} unique players<br />{metrics.creators} content creators</>}
                 series={participationSeries} delta={trendDelta(participationSeries, trendLabels)} />
-              <KpiCard label="Avg / Session" value={kpi.avgP}
+              <KpiCard label="Avg / Session" value={kpi.avgP} count={{ value: kpi.avgP, fractionDigits: 1 }}
+                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#fff0ae]">⚡</span>}
                 detail={<>Players per session<br />{metrics.avgD} min avg duration</>}
                 series={avgPlayersSeries} delta={trendDelta(avgPlayersSeries, trendLabels)} />
-              <KpiCard label="Overall Accuracy" value={`${kpi.acc}%`}
+              <KpiCard label="Overall Accuracy" value={`${kpi.acc}%`} count={{ value: kpi.acc, suffix: "%" }}
+                icon={<span aria-hidden="true" className="grid size-8 place-items-center rounded-xl bg-[#fff0ae]">🎯</span>}
                 detail={<>{kpi.acc >= 65 ? "Good" : kpi.acc >= 50 ? "Getting there" : "Needs work"}<br />Weighted across all answers</>}
                 series={accuracySeries} delta={trendDelta(accuracySeries, answeredPeriods.map(bar => bar.label), " pp")} />
             </div>
@@ -1772,9 +1776,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {[
                       { label: "Total Attempts", val: totalAttempts, icon: "#009edf", stroke: <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4"/> },
                       { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></> },
-                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
+                      { label: "Avg Accuracy", val: avgAcc, suffix: "%", icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
                     ].map(c => (
-                      <KpiCard key={c.label} label={c.label} value={c.val}
+                      <KpiCard key={c.label} label={c.label} value={c.suffix ? `${c.val}${c.suffix}` : c.val} count={{ value: c.val, suffix: c.suffix }}
                         icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
                     ))}
                   </div>
@@ -1955,9 +1959,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {[
                       { label: "Total Sessions", val: totalSessions, icon: "#009edf", stroke: <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/> },
                       { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></> },
-                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
+                      { label: "Avg Accuracy", val: avgAcc, suffix: "%", icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
                     ].map(c => (
-                      <KpiCard key={c.label} label={c.label} value={c.val}
+                      <KpiCard key={c.label} label={c.label} value={c.suffix ? `${c.val}${c.suffix}` : c.val} count={{ value: c.val, suffix: c.suffix }}
                         icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
                     ))}
                   </div>
