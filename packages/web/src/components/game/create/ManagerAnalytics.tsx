@@ -8,6 +8,8 @@ import Link from "next/link"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import SelectQuizz from "@rahoot/web/components/game/create/SelectQuizz"
 import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
+import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
+import { ChartCard, DataTable, DataTableHeader, DataTableRow, KpiCard } from "@rahoot/web/components/manager/ui"
 import Image from "next/image"
 import logo from "@rahoot/web/assets/logo.svg"
 import { APP_VERSION } from "@rahoot/web/version"
@@ -155,17 +157,43 @@ const AccRing = ({ v, size = 56 }: { v: number; size?: number }) => {
   )
 }
 
-const AccBar = ({ v }: { v: number }) => {
-  const color = v >= 65 ? "#22c55e" : v >= 50 ? "#009edf" : v >= 35 ? "#f59e0b" : "#ef4444"
-  return (
-    <div className="flex items-center gap-2">
-      <div className="w-20 h-2 rounded-full bg-gray-100 overflow-hidden">
-        <div className="h-full rounded-full transition-all" style={{ width: `${v}%`, background: color }} />
-      </div>
-      <AccBadge v={v} />
-    </div>
-  )
+const AccBar = ({ v }: { v: number }) => (
+  <div className="flex items-center gap-2">
+    <div className="w-20"><AccuracyBar value={v} /></div>
+    <AccBadge v={v} />
+  </div>
+)
+
+function trendDelta(series: number[], labels: string[], unit?: string) {
+  if (series.length < 2) return undefined
+  const latest = series.length - 1
+  return {
+    value: Math.round((series[latest] - series[latest - 1]) * 10) / 10,
+    unit,
+    comparedWith: `${labels[latest]} vs ${labels[latest - 1]}`,
+  }
 }
+
+const TH = ({ cls, children }: { cls: string; children: React.ReactNode }) => (
+  <div className={clsx("shrink-0 select-none", cls)}>{children}</div>
+)
+
+// Clickable column header — click toggles high→low / low→high
+const SortableTH = ({ label, k, sort, onSort, cls, defaultDir = "desc" }: {
+  label: string; k: string
+  sort: { key: string; dir: "asc" | "desc" }
+  onSort: (s: any) => void
+  cls?: string; defaultDir?: "asc" | "desc"
+}) => (
+  <button
+    onClick={() => onSort(sort.key === k ? { key: k, dir: sort.dir === "desc" ? "asc" : "desc" } : { key: k, dir: defaultDir })}
+    title="Click to sort"
+    className={clsx("flex items-center gap-0.5 text-[10px] font-bold uppercase tracking-widest select-none transition-colors", cls,
+      sort.key === k ? "text-primary" : "text-gray-400 hover:text-gray-600")}>
+    <span>{label}</span>
+    <span className="w-2 text-[8px]">{sort.key === k ? (sort.dir === "desc" ? "▼" : "▲") : ""}</span>
+  </button>
+)
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -523,6 +551,17 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
       avgP: sm && sm.sessions > 0 ? Math.round((sm.participations / sm.sessions) * 10) / 10 : metrics.avgP,
     }
   }, [trend, metrics])
+
+  const activity = useMemo(
+    () => groupActivity(trend?.days ?? [], pFilter, periodRange.from, pLabel),
+    [trend, pFilter, periodRange.from, pLabel],
+  )
+  const playedPeriods = activity.bars.filter(bar => bar.quizzes > 0)
+  const trendLabels = playedPeriods.map(bar => bar.label)
+  const participationSeries = playedPeriods.map(bar => bar.participations)
+  const avgPlayersSeries = playedPeriods.map(bar => Math.round(bar.participations / bar.quizzes * 10) / 10)
+  const answeredPeriods = playedPeriods.filter(bar => bar.total > 0)
+  const accuracySeries = answeredPeriods.map(bar => bar.acc)
 
   const playerTiers = useMemo(() => {
     try {
@@ -914,27 +953,6 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
   // ── RENDER ─────────────────────────────────────────────────────────────────
 
-  const TH = ({ cls, children }: { cls: string; children: React.ReactNode }) => (
-    <div className={clsx("shrink-0 text-xs font-semibold text-gray-400 uppercase tracking-wide select-none", cls)}>{children}</div>
-  )
-
-  // Clickable column header — click toggles high→low / low→high
-  const SortableTH = ({ label, k, sort, onSort, cls, defaultDir = "desc" }: {
-    label: string; k: string
-    sort: { key: string; dir: "asc" | "desc" }
-    onSort: (s: any) => void
-    cls?: string; defaultDir?: "asc" | "desc"
-  }) => (
-    <button
-      onClick={() => onSort(sort.key === k ? { key: k, dir: sort.dir === "desc" ? "asc" : "desc" } : { key: k, dir: defaultDir })}
-      title="Click to sort"
-      className={clsx("flex items-center gap-0.5 text-[10px] font-bold uppercase tracking-widest select-none transition-colors", cls,
-        sort.key === k ? "text-primary" : "text-gray-400 hover:text-gray-600")}>
-      <span>{label}</span>
-      <span className="w-2 text-[8px]">{sort.key === k ? (sort.dir === "desc" ? "▼" : "▲") : ""}</span>
-    </button>
-  )
-
   const analyticsNav: { id: NavView; label: string; icon: React.ReactNode }[] = [
     { id: "overview",      label: "Overview",      icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg> },
     { id: "players",       label: "Top Players",   icon: <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" viewBox="0 0 24 24"><rect x="2" y="13" width="5" height="9" rx="1"/><rect x="9.5" y="8" width="5" height="14" rx="1"/><rect x="17" y="11" width="5" height="11" rx="1"/></svg> },
@@ -1177,266 +1195,40 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
           {/* ── OVERVIEW ──────────────────────────────────────────────────── */}
           {activeView === "overview" && (<>
 
-            {/* KPI cards */}
             <div className="grid grid-cols-4 gap-4">
-              {[
-                { label: "Total Quizzes", val: metrics.total, sub1: `${metrics.questions} questions`, sub2: `${kpi.sessions} sessions played`, color: "bg-primary", iconColor: "#009edf", icon: <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4"/> },
-                { label: "Participations", val: kpi.participations.toLocaleString(), sub1: `${kpi.unique} unique players`, sub2: `${metrics.creators} content creators`, color: "bg-green-500", iconColor: "#22c55e", icon: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></> },
-                { label: "Avg / Session", val: kpi.avgP, sub1: "players per session", sub2: `${metrics.avgD} min avg duration`, color: "bg-amber-400", iconColor: "#f59e0b", icon: <path d="M18 20V10M12 20V4M6 20v-6"/> },
-              ].map((c, ci) => (
-                <div key={ci} className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100 overflow-hidden relative">
-                  <div className={clsx("absolute inset-y-0 left-0 w-1 rounded-l-2xl", c.color)} />
-                  <div className="pl-2">
-                    <div className="mb-5 flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: c.iconColor + "18" }}>
-                        <svg width="20" height="20" fill="none" stroke={c.iconColor} strokeWidth="2" viewBox="0 0 24 24">{c.icon}</svg>
-                      </div>
-                      <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 leading-tight">{c.label}</span>
-                    </div>
-                    <div className="text-3xl font-bold text-gray-900 leading-none tabular-nums">{c.val}</div>
-                    <div className="mt-3 flex flex-col gap-1.5">
-                      <div className="text-sm text-gray-400">{c.sub1}</div>
-                      <div className="text-sm text-gray-400">{c.sub2}</div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {/* Accuracy card */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100 overflow-hidden relative">
-                <div className="absolute inset-y-0 left-0 w-1 bg-red-400 rounded-l-2xl" />
-                <div className="pl-2">
-                  <div className="mb-5 flex items-center gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-400/10">
-                      <svg width="20" height="20" fill="none" stroke="#f87171" strokeWidth="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
-                    </div>
-                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 leading-tight">Overall Accuracy</span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <AccRing v={kpi.acc} size={60} />
-                    <div>
-                      <div className="text-base font-semibold text-gray-700 leading-tight">{kpi.acc >= 65 ? "Good" : kpi.acc >= 50 ? "Getting there" : "Needs work"}</div>
-                      <div className="text-sm text-gray-400 mt-1">weighted across all answers</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <KpiCard label="Total Quizzes" value={metrics.total}
+                detail={<>{metrics.questions} questions<br />{kpi.sessions} sessions played</>} />
+              <KpiCard label="Participations" value={kpi.participations.toLocaleString()}
+                detail={<>{kpi.unique} unique players<br />{metrics.creators} content creators</>}
+                series={participationSeries} delta={trendDelta(participationSeries, trendLabels)} />
+              <KpiCard label="Avg / Session" value={kpi.avgP}
+                detail={<>Players per session<br />{metrics.avgD} min avg duration</>}
+                series={avgPlayersSeries} delta={trendDelta(avgPlayersSeries, trendLabels)} />
+              <KpiCard label="Overall Accuracy" value={`${kpi.acc}%`}
+                detail={<>{kpi.acc >= 65 ? "Good" : kpi.acc >= 50 ? "Getting there" : "Needs work"}<br />Weighted across all answers</>}
+                series={accuracySeries} delta={trendDelta(accuracySeries, answeredPeriods.map(bar => bar.label), " pp")} />
             </div>
 
-            {/* Evolution chart */}
-            {(() => {
-              // Determine data source and x-labels based on active filter
-              type Bar = { label: string; players: number; quizzes: number; correct: number; wrong: number; total: number; acc: number }
-              // Built from real per-day session aggregates (every session counts)
-              const td: any[] = trend?.days ?? []
-              const mkBar = (label: string, rows: any[]): Bar => {
-                const correct = rows.reduce((a, r) => a + (r.correct || 0), 0)
-                const total = rows.reduce((a, r) => a + (r.total || 0), 0)
-                return {
-                  label,
-                  players: rows.reduce((a, r) => a + (r.players || 0), 0),
-                  quizzes: rows.reduce((a, r) => a + (r.sessions || 0), 0),
-                  correct, wrong: total - correct, total,
-                  acc: total > 0 ? Math.round((correct / total) * 100) : 0,
-                }
-              }
-              const fmtDay = (dt: Date) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`
-              let bars: Bar[] = []
-              let subtitle = ""
-              if (pFilter === "week") {
-                const start = periodRange.from ? new Date(periodRange.from) : new Date()
-                bars = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((nm, i) => {
-                  const dt = new Date(start); dt.setDate(dt.getDate() + i)
-                  const key = fmtDay(dt)
-                  return mkBar(nm, td.filter(r => r.day === key))
-                })
-                subtitle = `Activity by weekday · ${pLabel}`
-              } else if (pFilter === "month") {
-                bars = [1, 2, 3, 4, 5].map(w => mkBar(`Wk ${w}`, td.filter(r => {
-                  const dayOfMonth = Number((r.day || "").slice(8, 10))
-                  return Math.floor((dayOfMonth - 1) / 7) + 1 === w
-                }))).filter((b, i) => i < 4 || b.total > 0)
-                subtitle = `Weekly breakdown · ${pLabel}`
-              } else {
-                const mn = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-                const months = [...new Set(td.map(r => (r.day || "").slice(0, 7)))].sort()
-                bars = months.map(m => mkBar(`${mn[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`, td.filter(r => (r.day || "").startsWith(m))))
-                subtitle = `Monthly activity · ${bars.length} month${bars.length !== 1 ? "s" : ""}`
-              }
-              const hasAny = bars.some(b => b.total > 0)
-              const maxTotal = Math.max(...bars.map(b => b.total), 1)
-              const VW = 600, VH = 220, PX = 40, PYT = 24, PYB = 36, GAP = pFilter === "all" && bars.length > 8 ? 3 : 6
-              const n = bars.length
-              const slotW = n > 0 ? (VW - 2 * PX) / n : 40
-              const barW = Math.max(slotW - GAP, 4)
-              const chartH = VH - PYT - PYB
-              return (
-                <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <h3 className="text-base font-semibold text-gray-800">Activity &amp; Accuracy Trend</h3>
-                      <p className="text-sm text-gray-400 mt-0.5">{subtitle}</p>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs text-gray-400">
-                      <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-green-400"/>&nbsp;Correct</span>
-                      <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-400"/>&nbsp;Wrong</span>
-                      <span className="flex items-center gap-1.5"><span className="inline-block w-6 border-t-2 border-dashed border-amber-400"/>&nbsp;Accuracy %</span>
-                    </div>
-                  </div>
-                  {!hasAny ? (
-                    <div className="flex items-center justify-center h-36 text-sm text-gray-400">No activity in this period</div>
-                  ) : (
-                    <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full" style={{ height: VH }}>
-                      {/* Grid lines */}
-                      {[0.25, 0.5, 0.75, 1].map(f => {
-                        const gy = PYT + (1 - f) * chartH
-                        return <line key={f} x1={PX} y1={gy.toFixed(1)} x2={VW - PX} y2={gy.toFixed(1)} stroke="#f1f5f9" strokeWidth="1"/>
-                      })}
-                      {/* Stacked bars */}
-                      {bars.map((b, i) => {
-                        const bx = PX + i * slotW + GAP / 2
-                        const totalH = Math.max((b.total / maxTotal) * chartH, b.total > 0 ? 3 : 0)
-                        const correctH = b.total > 0 ? (b.correct / b.total) * totalH : 0
-                        const wrongH = totalH - correctH
-                        const barTop = VH - PYB - totalH
-                        const hasData = b.total > 0
-                        return (
-                          <g key={b.label}>
-                            {/* Wrong (red, bottom of stacked from top = bar bottom) */}
-                            {hasData && wrongH > 0 && <rect x={bx.toFixed(1)} y={(VH - PYB - wrongH).toFixed(1)} width={barW.toFixed(1)} height={wrongH.toFixed(1)} rx="0" fill="#f87171" opacity="0.85"/>}
-                            {/* Correct (green, stacked above wrong) */}
-                            {hasData && correctH > 0 && <rect x={bx.toFixed(1)} y={barTop.toFixed(1)} width={barW.toFixed(1)} height={correctH.toFixed(1)} rx="0" fill="#4ade80" opacity="0.85"/>}
-                            {/* Top cap rounded */}
-                            {hasData && totalH >= 6 && <rect x={bx.toFixed(1)} y={barTop.toFixed(1)} width={barW.toFixed(1)} height={Math.min(totalH, 6).toFixed(1)} rx="3" fill={correctH > 0 ? "#4ade80" : "#f87171"} opacity="0.85"/>}
-                            {/* Player count label above bar */}
-                            {hasData && b.players > 0 && <text x={(bx + barW / 2).toFixed(1)} y={(barTop - 6).toFixed(1)} textAnchor="middle" fontSize="10" fill="#374151" fontWeight="600" fontFamily="inherit">{b.players}</text>}
-                            {/* X-axis label */}
-                            <text x={(bx + barW / 2).toFixed(1)} y={(VH - 8).toFixed(1)} textAnchor="middle" fontSize={bars.length > 10 ? "9" : "11"} fill={hasData ? "#374151" : "#d1d5db"} fontWeight={hasData ? "500" : "400"} fontFamily="inherit">{b.label}</text>
-                            <title>{`${b.label}: ${b.players} players · ${b.quizzes} sessions · ${b.correct} correct · ${b.wrong} wrong · ${b.acc}% acc`}</title>
-                          </g>
-                        )
-                      })}
-                      {/* Accuracy % line (amber dashed, separate 0-100 scale) */}
-                      {(() => {
-                        const activeBars = bars.map((b, i) => ({ ...b, i })).filter(b => b.total > 0)
-                        if (activeBars.length < 2) return null
-                        const accPath = activeBars.map((b, idx) => {
-                          const cx = PX + b.i * slotW + GAP / 2 + barW / 2
-                          const cy = PYT + (1 - b.acc / 100) * chartH
-                          return `${idx === 0 ? "M" : "L"}${cx.toFixed(1)},${cy.toFixed(1)}`
-                        }).join(" ")
-                        return (
-                          <>
-                            <path d={accPath} fill="none" stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 3"/>
-                            {activeBars.map((b, idx) => {
-                              const cx = PX + b.i * slotW + GAP / 2 + barW / 2
-                              const cy = PYT + (1 - b.acc / 100) * chartH
-                              return (
-                                <g key={`acc-${idx}`}>
-                                  <circle cx={cx.toFixed(1)} cy={cy.toFixed(1)} r="3.5" fill="white" stroke="#fbbf24" strokeWidth="2"/>
-                                  <text x={cx.toFixed(1)} y={(cy - 8).toFixed(1)} textAnchor="middle" fontSize="9" fill="#d97706" fontWeight="600" fontFamily="inherit">{b.acc}%</text>
-                                </g>
-                              )
-                            })}
-                          </>
-                        )
-                      })()}
-                    </svg>
-                  )}
-                </div>
-              )
-            })()}
-
-            {/* Weekly engagement — active players + retention */}
-            {engagement && engagement.length > 1 && (() => {
-              const maxActive = Math.max(...engagement.map((w: any) => w.active), 1)
-              const VW = 600, VH = 200, PX = 36, PYT = 26, PYB = 30, GAP = engagement.length > 8 ? 4 : 8
-              const chartH = VH - PYT - PYB
-              const n = engagement.length
-              const slotW = (VW - 2 * PX) / n
-              const barW = Math.max(slotW - GAP, 4)
-              const retColor = (r: number) => (r >= 70 ? "#16a34a" : r >= 40 ? "#f59e0b" : "#ef4444")
-              const withRet = engagement.map((w: any, i: number) => ({ ...w, i })).filter((w: any) => w.retention != null)
-              const retPath = withRet.map((w: any, idx: number) => {
-                const cx = PX + w.i * slotW + GAP / 2 + barW / 2
-                const cy = PYT + (1 - w.retention / 100) * chartH
-                return `${idx === 0 ? "M" : "L"}${cx.toFixed(1)},${cy.toFixed(1)}`
-              }).join(" ")
-              return (
-                <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                  <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
-                    <div>
-                      <h3 className="text-base font-semibold text-gray-800">Weekly Engagement</h3>
-                      <p className="text-sm text-gray-400 mt-0.5">Active players per week · retention = % of previous week&apos;s players who came back</p>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs text-gray-400">
-                      <span className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-primary/70"/>&nbsp;Active players</span>
-                      <span className="flex items-center gap-1.5"><span className="inline-block w-6 border-t-2 border-dashed border-green-500"/>&nbsp;Retention %</span>
-                    </div>
-                  </div>
-                  <svg viewBox={`0 0 ${VW} ${VH}`} className="w-full" style={{ height: VH }}>
-                    <defs>
-                      <linearGradient id="engBarGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#009edf" stopOpacity="0.9"/>
-                        <stop offset="100%" stopColor="#009edf" stopOpacity="0.45"/>
-                      </linearGradient>
-                    </defs>
-                    {/* Grid lines */}
-                    {[0.25, 0.5, 0.75, 1].map(f => {
-                      const gy = PYT + (1 - f) * chartH
-                      return <line key={f} x1={PX} y1={gy.toFixed(1)} x2={VW - PX} y2={gy.toFixed(1)} stroke="#f1f5f9" strokeWidth="1"/>
-                    })}
-                    {/* Bars */}
-                    {engagement.map((w: any, i: number) => {
-                      const bx = PX + i * slotW + GAP / 2
-                      const h = Math.max((w.active / maxActive) * chartH, w.active > 0 ? 3 : 0)
-                      const barTop = VH - PYB - h
-                      return (
-                        <g key={w.week}>
-                          {h > 0 && <rect x={bx.toFixed(1)} y={barTop.toFixed(1)} width={barW.toFixed(1)} height={h.toFixed(1)} rx="4" fill="url(#engBarGrad)"/>}
-                          {w.active > 0 && <text x={(bx + barW / 2).toFixed(1)} y={(barTop - 5).toFixed(1)} textAnchor="middle" fontSize="10" fill="#374151" fontWeight="600" fontFamily="inherit">{w.active}</text>}
-                          <text x={(bx + barW / 2).toFixed(1)} y={(VH - 8).toFixed(1)} textAnchor="middle" fontSize={n > 10 ? "9" : "10"} fill="#9ca3af" fontWeight="500" fontFamily="inherit">W{(w.week || "").split("-W")[1] || w.week}</text>
-                          <title>{`${w.week}: ${w.active} active${w.retention != null ? ` · ${w.retention}% retention` : ""}`}</title>
-                        </g>
-                      )
-                    })}
-                    {/* Retention line (green dashed, 0-100 scale) */}
-                    {withRet.length >= 2 && <path d={retPath} fill="none" stroke="#22c55e" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="5 3"/>}
-                    {withRet.map((w: any, idx: number) => {
-                      const cx = PX + w.i * slotW + GAP / 2 + barW / 2
-                      const cy = PYT + (1 - w.retention / 100) * chartH
-                      return (
-                        <g key={`ret-${idx}`}>
-                          <circle cx={cx.toFixed(1)} cy={cy.toFixed(1)} r="3.5" fill="white" stroke={retColor(w.retention)} strokeWidth="2"/>
-                          <text x={cx.toFixed(1)} y={(cy - 7).toFixed(1)} textAnchor="middle" fontSize="9" fill={retColor(w.retention)} fontWeight="600" fontFamily="inherit">{w.retention}%</text>
-                        </g>
-                      )
-                    })}
-                  </svg>
-                </div>
-              )
-            })()}
+            <ActivityAccuracyChart bars={activity.bars} subtitle={activity.subtitle} compact={pFilter === "all"} />
+            {engagement && engagement.length > 1 && <EngagementChart weeks={engagement} />}
 
             {/* 3-col */}
             <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <h3 className="mb-5 text-base font-semibold text-gray-800">Accuracy by month</h3>
+              <ChartCard title="Accuracy by month">
                 <div className="flex flex-col gap-4">
                   {monthly.map(m => (
                     <div key={m.key}>
                       <div className="mb-2 flex items-center justify-between">
                         <span className="text-sm text-gray-600">{m.label}</span>
-                        <span className={clsx("text-sm font-bold", m.acc >= 65 ? "text-green-600" : m.acc >= 50 ? "text-primary" : "text-amber-600")}>{m.acc}%</span>
+                        <span className={clsx("text-sm font-bold", m.acc >= 50 ? "text-[#007ab8]" : "text-[#e21b3c]")}>{m.acc}%</span>
                       </div>
-                      <div className="h-2 rounded-full bg-gray-100 overflow-hidden">
-                        <div className={clsx("h-full rounded-full", m.acc >= 65 ? "bg-green-500" : m.acc >= 50 ? "bg-primary" : "bg-amber-500")} style={{ width: `${Math.max(m.acc, 2)}%` }}/>
-                      </div>
+                      <AccuracyBar value={m.acc} />
                     </div>
                   ))}
                   {monthly.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
                 </div>
-              </div>
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <h3 className="mb-5 text-base font-semibold text-gray-800">Top creators</h3>
+              </ChartCard>
+              <ChartCard title="Top creators">
                 <div className="flex flex-col gap-4">
                   {topCreators.map((c, i) => (
                     <div key={c.name} className="flex items-start gap-3">
@@ -1452,9 +1244,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   ))}
                   {topCreators.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
                 </div>
-              </div>
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <h3 className="mb-5 text-base font-semibold text-gray-800">Categories</h3>
+              </ChartCard>
+              <ChartCard title="Categories">
                 <div className="flex flex-col gap-4">
                   {categories.slice(0, 6).map(c => (
                     <div key={c.name}>
@@ -1469,7 +1260,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   ))}
                   {categories.length === 0 && <p className="text-sm text-gray-400 text-center py-4">No data</p>}
                 </div>
-              </div>
+              </ChartCard>
             </div>
 
             {/* By Region */}
@@ -1497,39 +1288,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
             {/* Performance row — Accuracy Breakdown | Player Tiers | Group Performance */}
             <div className="grid grid-cols-3 gap-4">
-              {/* Panel A — Accuracy Breakdown */}
-              <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                <h3 className="mb-4 text-base font-semibold text-gray-800">Accuracy Breakdown</h3>
-                {metrics.totalAnswers === 0 ? (
-                  <div className="flex items-center justify-center py-8 text-sm text-gray-400">No data yet</div>
-                ) : (() => {
-                  const total = metrics.totalAnswers
-                  const correct = metrics.totalCorrect
-                  const incorrect = total - correct
-                  const r = 50, sw = 10, circ = 2 * Math.PI * r
-                  const correctArc = (correct / total) * circ
-                  return (
-                    <div className="flex flex-col items-center gap-4">
-                      <svg width="120" height="120" viewBox="0 0 120 120">
-                        <circle cx="60" cy="60" r={r} fill="none" stroke="#f1f5f9" strokeWidth={sw}/>
-                        <circle cx="60" cy="60" r={r} fill="none" stroke="#22c55e" strokeWidth={sw}
-                          strokeDasharray={`${correctArc.toFixed(2)} ${(circ - correctArc).toFixed(2)}`}
-                          strokeLinecap="butt" style={{ transform: "rotate(-90deg)", transformOrigin: "60px 60px" }}/>
-                        <circle cx="60" cy="60" r={r} fill="none" stroke="#ef4444" strokeWidth={sw}
-                          strokeDasharray={`${(circ - correctArc).toFixed(2)} ${correctArc.toFixed(2)}`}
-                          strokeDashoffset={(-correctArc).toFixed(2)}
-                          strokeLinecap="butt" style={{ transform: "rotate(-90deg)", transformOrigin: "60px 60px" }}/>
-                        <text x="60" y="55" textAnchor="middle" fontSize="14" fontWeight="700" fill="#374151" fontFamily="inherit">{Math.round(correct / total * 100)}%</text>
-                        <text x="60" y="70" textAnchor="middle" fontSize="9" fill="#9ca3af" fontFamily="inherit">accuracy</text>
-                      </svg>
-                      <div className="flex flex-col items-center gap-1.5">
-                        <span className="text-sm font-semibold" style={{ color: "#22c55e" }}>{correct.toLocaleString()} correct</span>
-                        <span className="text-sm font-semibold" style={{ color: "#ef4444" }}>{incorrect.toLocaleString()} incorrect</span>
-                      </div>
-                    </div>
-                  )
-                })()}
-              </div>
+              <AccuracyDonut correct={metrics.totalCorrect} total={metrics.totalAnswers} />
 
               {/* Panel B — Player Tiers */}
               <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
@@ -1628,7 +1387,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
 
           {/* ── TOP PLAYERS ───────────────────────────────────────────────── */}
           {activeView === "players" && (
-            <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
+            <div className="rounded-[14px] border border-[#dfe7ee] bg-white p-5 shadow-sm">
               <div className="mb-2 flex items-center justify-between flex-wrap gap-3">
                 <h3 className="text-base font-semibold text-gray-800">{showBelow50 ? "Players below 50% accuracy" : "Top players"}</h3>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -1660,31 +1419,33 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
               <p className="mb-5 text-sm text-gray-400">
                 {showBelow50 ? `${topPlayers.length} player${topPlayers.length !== 1 ? "s" : ""} with accuracy below 50% · at least 1 game` : `Sorted by ${topMetric === "avgPts" ? "avg points" : topMetric === "avgCorrect" ? "avg correct answers" : "total games played"} · Min ${minGames} ${minGames === 1 ? "game" : "games"}`}
               </p>
-              <div className="flex items-center gap-3 border-b border-gray-100 pb-3 mb-1 px-2">
-                <TH cls="w-8 text-center">#</TH>
-                <TH cls="flex-1">Player</TH>
-                <TH cls="w-16 text-center">Games</TH>
-                <TH cls="w-20 text-center">{topMetric === "avgPts" ? "Avg pts" : topMetric === "avgCorrect" ? "Avg cor" : "Total pts"}</TH>
-                <TH cls="w-36 text-right">Accuracy</TH>
-              </div>
-              {topPlayers.map((p, i) => (
-                <div key={p.name + i} className={clsx("flex items-center gap-3 py-3 border-b border-gray-50 last:border-0 rounded-xl px-2", !showBelow50 && i < 3 ? "bg-amber-50/40" : "hover:bg-gray-50")}>
-                  <div className="w-8 shrink-0 text-center">
-                    {!showBelow50 && i < 3 ? <span className="text-base">{["🥇","🥈","🥉"][i]}</span> : <span className={clsx("inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white", rc[i] || "bg-gray-300")}>{i+1}</span>}
-                  </div>
-                  <span className="flex-1 min-w-0 text-sm font-medium text-gray-700 truncate">{p.name}</span>
-                  <span className="w-16 shrink-0 text-center text-sm text-gray-500">{p.games}</span>
-                  <span className="w-20 shrink-0 text-center text-sm font-bold text-gray-700">{topMetric === "avgPts" ? p.avgPts : topMetric === "avgCorrect" ? p.avgCorrect : p.totalPts}</span>
-                  <div className="w-36 shrink-0 flex justify-end"><AccBar v={p.acc}/></div>
-                </div>
-              ))}
-              {topPlayers.length === 0 && <p className="text-sm text-gray-400 text-center py-8">{showBelow50 ? "No players below 50% accuracy found" : `No players with ${minGames}+ games yet`}</p>}
+              <DataTable>
+                <DataTableHeader className="flex gap-3 px-3">
+                  <TH cls="w-8 text-center">#</TH>
+                  <TH cls="flex-1">Player</TH>
+                  <TH cls="w-16 text-center">Games</TH>
+                  <TH cls="w-20 text-center">{topMetric === "avgPts" ? "Avg pts" : topMetric === "avgCorrect" ? "Avg cor" : "Total pts"}</TH>
+                  <TH cls="w-36 text-right">Accuracy</TH>
+                </DataTableHeader>
+                {topPlayers.map((p, i) => (
+                  <DataTableRow key={p.name + i} className={clsx("flex items-center gap-3 px-3 py-2", !showBelow50 && i < 3 && "bg-amber-50/40")}>
+                    <div className="w-8 shrink-0 text-center">
+                      {!showBelow50 && i < 3 ? <span className="text-base">{["🥇","🥈","🥉"][i]}</span> : <span className={clsx("inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-white", rc[i] || "bg-gray-300")}>{i+1}</span>}
+                    </div>
+                    <span className="flex-1 min-w-0 text-sm font-medium text-gray-700 truncate">{p.name}</span>
+                    <span className="w-16 shrink-0 text-center text-sm text-gray-500">{p.games}</span>
+                    <span className="w-20 shrink-0 text-center text-sm font-bold text-gray-700">{topMetric === "avgPts" ? p.avgPts : topMetric === "avgCorrect" ? p.avgCorrect : p.totalPts}</span>
+                    <div className="w-36 shrink-0 flex justify-end"><AccBar v={p.acc}/></div>
+                  </DataTableRow>
+                ))}
+                {topPlayers.length === 0 && <p className="text-sm text-gray-400 text-center py-8">{showBelow50 ? "No players below 50% accuracy found" : `No players with ${minGames}+ games yet`}</p>}
+              </DataTable>
             </div>
           )}
 
           {/* ── LEADERBOARD ───────────────────────────────────────────────── */}
           {activeView === "leaderboard" && (
-            <div className="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
+            <div className="rounded-[14px] border border-[#dfe7ee] bg-white shadow-sm">
               <div className="px-6 pt-4 pb-3 border-b border-gray-100">
                 <div className="flex items-center justify-between flex-wrap gap-3">
                   <div>
@@ -1712,17 +1473,17 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     {(["BR", "MY", "CN"] as const).map(region => (
-                      <div key={region} className="rounded-xl border border-gray-100 overflow-hidden" style={{ borderTop: `3px solid ${region === "BR" ? "#16a34a" : region === "MY" ? "#2563eb" : "#dc2626"}` }}>
+                      <div key={region} className="rounded-xl border border-[#dfe7ee]" style={{ borderTop: `3px solid ${region === "BR" ? "#16a34a" : region === "MY" ? "#2563eb" : "#dc2626"}` }}>
                         <div className="px-4 py-2 flex items-center gap-2 bg-gray-50/60 border-b border-gray-100">
                           <Tag region={region}/><span className="text-sm font-semibold text-gray-700">Top 10</span><span className="ml-auto text-xs text-gray-400">Score · Avg</span>
                         </div>
                         {(weeklyTop[region] || []).length === 0 ? <div className="py-10 text-sm text-gray-400 text-center">No games in this period</div> : (
-                          <div className="px-3 py-2">
-                            <div className="flex items-center gap-2 pb-2 border-b border-gray-100 mb-1">
-                              <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-10 text-center">G</TH><TH cls="w-20 text-right">Score</TH><TH cls="w-14 text-right">Acc</TH>
-                            </div>
+                          <DataTable className="m-2">
+                            <DataTableHeader className="flex gap-2 px-2">
+                              <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-10 text-center">G</TH><TH cls="w-20 text-right">Score</TH><TH cls="w-16 text-right">Acc</TH>
+                            </DataTableHeader>
                             {(weeklyTop[region] || []).map((p: any, i: number) => (
-                              <div key={i} className={clsx("flex items-center gap-2 py-1.5 border-b border-gray-50 last:border-0 rounded-lg", i < 3 ? "bg-amber-50/50 px-1" : "px-1 hover:bg-gray-50")}>
+                              <DataTableRow key={i} className={clsx("flex items-center gap-2 px-2 py-1.5", i < 3 && "bg-amber-50/50")}>
                                 <div className="w-8 shrink-0 text-center text-sm leading-none">{i < 3 ? ["🥇","🥈","🥉"][i] : <span className="text-xs text-gray-400 font-semibold">{i+1}</span>}</div>
                                 <div className="flex-1 min-w-0">
                                   <div className="text-[13px] font-medium text-gray-700 truncate">{p.name}</div>
@@ -1731,9 +1492,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                 <div className="w-10 shrink-0 text-center text-sm text-gray-500">{p.games}</div>
                                 <div className="w-20 shrink-0 text-right"><span className="text-[13px] font-bold text-gray-800 tabular-nums">{p.totalPts}</span><span className="block text-[10px] text-gray-400 tabular-nums">{p.avgPts}/game</span></div>
                                 <div className="w-16 shrink-0 flex justify-end"><AccBadge v={p.acc}/></div>
-                              </div>
+                              </DataTableRow>
                             ))}
-                          </div>
+                          </DataTable>
                         )}
                       </div>
                     ))}
@@ -1747,21 +1508,21 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     <button onClick={() => setRankingGroups([])} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingGroups.length === 0 ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>All groups</button>
                     {(["ATP","ATD","Others"] as const).map(g => <button key={g} onClick={() => toggleRankingGroup(g)} className={clsx("rounded-full px-3 py-1.5 text-xs font-semibold transition-colors", rankingGroups.includes(g) ? "bg-primary text-white" : "bg-gray-100 text-gray-500 hover:bg-gray-200")}>{g}</button>)}
                   </div>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(250px,1fr))] gap-3">
                     {(["ATP","ATD","Others"] as const).map(g => {
                       const col = GROUP_COLORS[g]
                       return (
-                        <div key={g} className="rounded-xl border border-gray-100 overflow-hidden" style={{ borderTop: `3px solid ${col.border}` }}>
+                        <div key={g} className="rounded-xl border border-[#dfe7ee]" style={{ borderTop: `3px solid ${col.border}` }}>
                           <div className="px-4 py-2 flex items-center gap-2 bg-gray-50/60 border-b border-gray-100">
                             <GroupTag group={g}/><span className="text-sm font-semibold text-gray-700">Top 10</span><span className="ml-auto text-xs text-gray-400">Pts</span>
                           </div>
                           {(weeklyTopByGroup[g] || []).length === 0 ? <div className="py-10 text-sm text-gray-400 text-center">No games in this period</div> : (
-                            <div className="px-3 py-2">
-                              <div className="flex items-center gap-2 pb-2 border-b border-gray-100 mb-1">
+                            <DataTable className="m-2">
+                              <DataTableHeader className="flex gap-2 px-2">
                                 <TH cls="w-7 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-10 text-center">G</TH><TH cls="w-20 text-right">Score</TH><TH cls="w-14 text-right">Acc</TH>
-                              </div>
+                              </DataTableHeader>
                               {(weeklyTopByGroup[g] || []).map((p: any, i: number) => (
-                                <div key={i} className={clsx("flex items-center gap-2 py-1.5 border-b border-gray-50 last:border-0 rounded-lg", i < 3 ? "bg-amber-50/50 px-1" : "px-1 hover:bg-gray-50")}>
+                                <DataTableRow key={i} className={clsx("flex items-center gap-2 px-2 py-1.5", i < 3 && "bg-amber-50/50")}>
                                   <div className="w-7 shrink-0 text-center text-sm leading-none">{i < 3 ? ["🥇","🥈","🥉"][i] : <span className="text-xs text-gray-400 font-semibold">{i+1}</span>}</div>
                                   <div className="flex-1 min-w-0">
                                     <div className="text-[13px] font-medium text-gray-700 truncate">{p.name}</div>
@@ -1769,9 +1530,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                   </div>
                                   <div className="w-10 shrink-0 text-center text-sm text-gray-500">{p.games}</div><div className="w-20 shrink-0 text-right"><span className="text-[13px] font-bold text-gray-800 tabular-nums">{p.totalPts}</span><span className="block text-[10px] text-gray-400 tabular-nums">{p.avgPts}/game</span></div>
                                   <div className="w-14 shrink-0 flex justify-end"><AccBadge v={p.acc}/></div>
-                                </div>
+                                </DataTableRow>
                               ))}
-                            </div>
+                            </DataTable>
                           )}
                         </div>
                       )
@@ -1871,12 +1632,12 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     })()}
                     {participationRegion !== "all" && <Tag region={participationRegion}/>}
                   </div>
-                  <div className="flex items-center gap-3 border-b border-gray-100 pb-3 mb-1 px-2">
-                    <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-24 text-center">Sessions</TH><TH cls="w-20 text-center">Avg pts</TH><TH cls="w-36 text-right">Accuracy</TH>
-                  </div>
-                  <div style={{ maxHeight: "520px", overflowY: "auto" }}>
+                  <DataTable className="max-h-[520px] overflow-y-auto">
+                    <DataTableHeader className="flex gap-3 px-3">
+                      <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-24 text-center">Sessions</TH><TH cls="w-20 text-center">Avg pts</TH><TH cls="w-36 text-right">Accuracy</TH>
+                    </DataTableHeader>
                     {dayParticipation.map((p, i) => (
-                      <div key={i} className="flex items-center gap-3 py-3 border-b border-gray-50 last:border-0 rounded-xl px-2 hover:bg-gray-50">
+                      <DataTableRow key={i} className="flex items-center gap-3 px-3 py-2">
                         <div className="w-8 shrink-0 text-center">
                           {i < 3 ? <span className="text-base">{["🥇","🥈","🥉"][i]}</span> : <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-500">{i+1}</span>}
                         </div>
@@ -1892,9 +1653,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                         </div>
                         <div className="w-20 shrink-0 text-center text-sm font-bold text-gray-700">{p.avgPts}</div>
                         <div className="w-36 shrink-0 flex justify-end"><AccBar v={p.acc}/></div>
-                      </div>
+                      </DataTableRow>
                     ))}
-                  </div>
+                  </DataTable>
                 </div>
               )}
             </div>
@@ -1975,41 +1736,29 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   }
                 })
                 return (<>
-                  {/* KPI cards */}
                   <div className="grid grid-cols-3 gap-4">
                     {[
-                      { label: "Total Attempts", val: totalAttempts, icon: "#009edf", stroke: <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4"/>, col: "bg-primary" },
-                      { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>, col: "bg-green-500" },
-                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>, col: "bg-amber-400" },
-                    ].map((c, ci) => (
-                      <div key={ci} className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100 relative overflow-hidden">
-                        <div className={clsx("absolute inset-y-0 left-0 w-1 rounded-l-2xl", c.col)} />
-                        <div className="pl-2">
-                          <div className="mb-4 flex items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: c.icon + "18" }}>
-                              <svg width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>
-                            </div>
-                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">{c.label}</span>
-                          </div>
-                          <div className="text-3xl font-bold text-gray-900 tabular-nums">{c.val}</div>
-                        </div>
-                      </div>
+                      { label: "Total Attempts", val: totalAttempts, icon: "#009edf", stroke: <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2M9 12h6M9 16h4"/> },
+                      { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></> },
+                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
+                    ].map(c => (
+                      <KpiCard key={c.label} label={c.label} value={c.val}
+                        icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
                     ))}
                   </div>
 
                   {/* Quiz breakdown */}
-                  <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                    <h3 className="mb-4 text-base font-semibold text-gray-800">By Quiz</h3>
+                  <ChartCard title="By Quiz">
                     {qs.length === 0 ? (
                       <p className="text-sm text-gray-400 text-center py-8">No solo attempts yet</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <div className="grid gap-3 px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-gray-400" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
+                      <DataTable className="flex flex-col">
+                        <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                           <span>Quiz</span><span className="text-center">Players</span><span className="text-center">Attempts</span><span>Accuracy</span><span>Last played</span>
-                        </div>
+                        </DataTableHeader>
                         {qs.map(q => {
                           const acc = Math.round(q.avg_accuracy || 0)
-                          const color = acc >= 65 ? "#22c55e" : acc >= 50 ? "#009edf" : acc >= 35 ? "#f59e0b" : "#ef4444"
+                          const color = acc < 50 ? "#e21b3c" : "#007ab8"
                           const ago = q.last_played ? (() => { try { const d = new Date(q.last_played); const diff = Date.now() - d.getTime(); const days = Math.floor(diff/86400000); return days === 0 ? "Today" : days === 1 ? "Yesterday" : `${days}d ago` } catch { return "" } })() : ""
                           return (
                             // A linha leva ao relatorio do quiz ja aberto na
@@ -2017,26 +1766,24 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                             // praticou"; o relatorio responde "o que erraram",
                             // pergunta por pergunta — e nao havia caminho de
                             // uma para a outra.
-                            <div key={q.quiz_id}
+                            <DataTableRow key={q.quiz_id}
                                  onClick={() => router.push(`/reports/${(q.quiz_id || "").replace(".json", "")}?session=solo:all`)}
-                                 title="Abrir o relatório desta prática solo"
-                                 className="grid gap-3 items-center rounded-xl px-3 py-3 hover:bg-gray-50 transition-colors cursor-pointer" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
+                                 title="Open this solo practice report"
+                                 className="grid gap-3 items-center px-3 py-2 cursor-pointer" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                               <span className="text-sm font-medium text-primary truncate" title={q.quiz_title}>{q.quiz_title}</span>
                               <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.unique_players}</span>
                               <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.total_attempts}</span>
                               <div className="flex items-center gap-2">
-                                <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                  <div className="h-full rounded-full" style={{ width: `${Math.max(acc,2)}%`, background: color }} />
-                                </div>
+                                <div className="flex-1"><AccuracyBar value={acc} /></div>
                                 <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
                               </div>
                               <span className="text-xs text-gray-400">{ago}</span>
-                            </div>
+                            </DataTableRow>
                           )
                         })}
-                      </div>
+                      </DataTable>
                     )}
-                  </div>
+                  </ChartCard>
 
                   {/* Player breakdown */}
                   <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
@@ -2075,8 +1822,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {ps.length === 0 ? (
                       <p className="text-sm text-gray-400 text-center py-8">{q2 ? "No players match your search" : "No solo attempts yet"}</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <div className="grid gap-3 px-3 pb-2" style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}>
+                      <DataTable className="flex flex-col">
+                        <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}>
                           <SortableTH label="Player" k="name" sort={soloSort} onSort={setSoloSort} defaultDir="asc" />
                           <SortableTH label="Quizzes" k="quizzes" sort={soloSort} onSort={setSoloSort} cls="justify-center" />
                           <SortableTH label="Attempts" k="attempts" sort={soloSort} onSort={setSoloSort} cls="justify-center" />
@@ -2084,15 +1831,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           <SortableTH label="Best pts" k="points" sort={soloSort} onSort={setSoloSort} cls="justify-center" />
                           <SortableTH label="Accuracy" k="acc" sort={soloSort} onSort={setSoloSort} />
                           <span/>
-                        </div>
+                        </DataTableHeader>
                         {ps.map(p => {
                           const acc = Math.round(p.avg_accuracy || 0)
-                          const color = acc >= 65 ? "#22c55e" : acc >= 50 ? "#009edf" : acc >= 35 ? "#f59e0b" : "#ef4444"
+                          const color = acc < 50 ? "#e21b3c" : "#007ab8"
                           const isExp = soloExpandedPlayer === p.real_name
                           const pDetail = det.filter(d => d.real_name === p.real_name)
                           return (
-                            <div key={p.real_name} className="rounded-xl overflow-hidden border border-transparent hover:border-gray-200 transition-all">
-                              <div className="grid gap-3 items-center px-3 py-3 cursor-pointer hover:bg-gray-50"
+                            <div key={p.real_name} className="border-b border-[#eef3f7] last:border-0">
+                              <DataTableRow className="grid gap-3 items-center px-3 py-2 cursor-pointer"
                                 style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}
                                 onClick={() => { setSoloExpandedPlayer(isExp ? null : p.real_name); if (!isExp) fetchPlayerTrend(p.real_name) }}>
                                 <span className="text-sm font-semibold text-gray-700 truncate">{p.display_name || p.real_name}</span>
@@ -2101,13 +1848,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                 <span className="text-sm text-gray-700 text-center tabular-nums">{p.total_correct}</span>
                                 <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{p.best_points ?? 0}</span>
                                 <div className="flex items-center gap-2">
-                                  <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${Math.max(acc,2)}%`, background: color }} />
-                                  </div>
+                                  <div className="flex-1"><AccuracyBar value={acc} /></div>
                                   <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
                                 </div>
                                 <svg width="14" height="14" fill="none" stroke="#cbd5e1" strokeWidth="2.5" viewBox="0 0 24 24" className={clsx("shrink-0 transition-transform", isExp && "rotate-90")}><path d="M9 18l6-6-6-6"/></svg>
-                              </div>
+                              </DataTableRow>
                               {isExp && pDetail.length > 0 && (
                                 <div className="border-t border-gray-100 bg-gray-50 px-5 py-3 flex flex-col gap-1.5">
                                   <TrendSparkline rows={playerTrends[p.real_name]?.solo} label="attempts" />
@@ -2131,7 +1876,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                             </div>
                           )
                         })}
-                      </div>
+                      </DataTable>
                     )}
                   </div>
                 </>)
@@ -2174,60 +1919,46 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   }
                 })
                 return (<>
-                  {/* KPI cards */}
                   <div className="grid grid-cols-3 gap-4">
                     {[
-                      { label: "Total Sessions", val: totalSessions, icon: "#009edf", stroke: <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>, col: "bg-primary" },
-                      { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></>, col: "bg-green-500" },
-                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/>, col: "bg-amber-400" },
-                    ].map((c, ci) => (
-                      <div key={ci} className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100 relative overflow-hidden">
-                        <div className={clsx("absolute inset-y-0 left-0 w-1 rounded-l-2xl", c.col)} />
-                        <div className="pl-2">
-                          <div className="mb-4 flex items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ background: c.icon + "18" }}>
-                              <svg width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>
-                            </div>
-                            <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">{c.label}</span>
-                          </div>
-                          <div className="text-3xl font-bold text-gray-900 tabular-nums">{c.val}</div>
-                        </div>
-                      </div>
+                      { label: "Total Sessions", val: totalSessions, icon: "#009edf", stroke: <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/> },
+                      { label: "Active Players", val: uniquePlayers, icon: "#22c55e", stroke: <><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></> },
+                      { label: "Avg Accuracy", val: `${avgAcc}%`, icon: "#f59e0b", stroke: <path d="M22 11.08V12a10 10 0 11-5.93-9.14"/> },
+                    ].map(c => (
+                      <KpiCard key={c.label} label={c.label} value={c.val}
+                        icon={<svg aria-hidden="true" width="20" height="20" fill="none" stroke={c.icon} strokeWidth="2" viewBox="0 0 24 24">{c.stroke}</svg>} />
                     ))}
                   </div>
 
                   {/* Quiz breakdown */}
-                  <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
-                    <h3 className="mb-4 text-base font-semibold text-gray-800">By Quiz</h3>
+                  <ChartCard title="By Quiz">
                     {qs.length === 0 ? (
                       <p className="text-sm text-gray-400 text-center py-8">No classic sessions yet</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <div className="grid gap-3 px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-gray-400" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
+                      <DataTable className="flex flex-col">
+                        <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                           <span>Quiz</span><span className="text-center">Players</span><span className="text-center">Sessions</span><span>Accuracy</span><span>Last played</span>
-                        </div>
+                        </DataTableHeader>
                         {qs.map(q => {
                           const acc = Math.round(q.avg_accuracy || 0)
-                          const color = acc >= 65 ? "#22c55e" : acc >= 50 ? "#009edf" : acc >= 35 ? "#f59e0b" : "#ef4444"
+                          const color = acc < 50 ? "#e21b3c" : "#007ab8"
                           const ago = q.last_played ? (() => { try { const d = new Date(q.last_played); const diff = Date.now() - d.getTime(); const days = Math.floor(diff/86400000); return days === 0 ? "Today" : days === 1 ? "Yesterday" : `${days}d ago` } catch { return "" } })() : ""
                           return (
-                            <div key={q.quiz_id} className="grid gap-3 items-center rounded-xl px-3 py-3 hover:bg-gray-50 transition-colors" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
+                            <DataTableRow key={q.quiz_id} className="grid gap-3 items-center px-3 py-2" style={{ gridTemplateColumns: "1fr 80px 80px 120px 100px" }}>
                               <span className="text-sm font-medium text-gray-700 truncate" title={q.quiz_title}>{q.quiz_title}</span>
                               <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.unique_players}</span>
                               <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{q.total_sessions}</span>
                               <div className="flex items-center gap-2">
-                                <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                  <div className="h-full rounded-full" style={{ width: `${Math.max(acc,2)}%`, background: color }} />
-                                </div>
+                                <div className="flex-1"><AccuracyBar value={acc} /></div>
                                 <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
                               </div>
                               <span className="text-xs text-gray-400">{ago}</span>
-                            </div>
+                            </DataTableRow>
                           )
                         })}
-                      </div>
+                      </DataTable>
                     )}
-                  </div>
+                  </ChartCard>
 
                   {/* Player breakdown */}
                   <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
@@ -2250,8 +1981,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {ps.length === 0 ? (
                       <p className="text-sm text-gray-400 text-center py-8">{q2 ? "No players match your search" : "No classic sessions yet"}</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <div className="grid gap-3 px-3 pb-2" style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}>
+                      <DataTable className="flex flex-col">
+                        <DataTableHeader className="grid gap-3 px-3 py-1.5" style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}>
                           <SortableTH label="Player" k="name" sort={teamSort} onSort={setTeamSort} defaultDir="asc" />
                           <SortableTH label="Games" k="games" sort={teamSort} onSort={setTeamSort} cls="justify-center" />
                           <SortableTH label="Avg rank" k="rank" sort={teamSort} onSort={setTeamSort} cls="justify-center" defaultDir="asc" />
@@ -2259,15 +1990,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           <SortableTH label="Best pts" k="points" sort={teamSort} onSort={setTeamSort} cls="justify-center" />
                           <SortableTH label="Accuracy" k="acc" sort={teamSort} onSort={setTeamSort} />
                           <span/>
-                        </div>
+                        </DataTableHeader>
                         {ps.map(p => {
                           const acc = Math.round(p.avg_accuracy || 0)
-                          const color = acc >= 65 ? "#22c55e" : acc >= 50 ? "#009edf" : acc >= 35 ? "#f59e0b" : "#ef4444"
+                          const color = acc < 50 ? "#e21b3c" : "#007ab8"
                           const isExp = teamExpandedPlayer === p.real_name
                           const pDetail = det.filter(d => d.real_name === p.real_name)
                           return (
-                            <div key={p.real_name} className="rounded-xl overflow-hidden border border-transparent hover:border-gray-200 transition-all">
-                              <div className="grid gap-3 items-center px-3 py-3 cursor-pointer hover:bg-gray-50"
+                            <div key={p.real_name} className="border-b border-[#eef3f7] last:border-0">
+                              <DataTableRow className="grid gap-3 items-center px-3 py-2 cursor-pointer"
                                 style={{ gridTemplateColumns: "1fr 60px 70px 60px 70px 110px 24px" }}
                                 onClick={() => { setTeamExpandedPlayer(isExp ? null : p.real_name); if (!isExp) fetchPlayerTrend(p.real_name) }}>
                                 <span className="text-sm font-semibold text-gray-700 truncate">{p.display_name || p.real_name}</span>
@@ -2276,13 +2007,11 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                 <span className="text-sm text-gray-700 text-center tabular-nums">{p.total_correct}</span>
                                 <span className="text-sm font-bold text-gray-700 text-center tabular-nums">{p.best_points ?? 0}</span>
                                 <div className="flex items-center gap-2">
-                                  <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${Math.max(acc,2)}%`, background: color }} />
-                                  </div>
+                                  <div className="flex-1"><AccuracyBar value={acc} /></div>
                                   <span className="text-xs font-bold w-10 text-right" style={{ color }}>{acc}%</span>
                                 </div>
                                 <svg width="14" height="14" fill="none" stroke="#cbd5e1" strokeWidth="2.5" viewBox="0 0 24 24" className={clsx("shrink-0 transition-transform", isExp && "rotate-90")}><path d="M9 18l6-6-6-6"/></svg>
-                              </div>
+                              </DataTableRow>
                               {isExp && pDetail.length > 0 && (
                                 <div className="border-t border-gray-100 bg-gray-50 px-5 py-3 flex flex-col gap-1.5">
                                   <TrendSparkline rows={playerTrends[p.real_name]?.classic} label="sessions" />
@@ -2307,7 +2036,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                             </div>
                           )
                         })}
-                      </div>
+                      </DataTable>
                     )}
                   </div>
                 </>)
@@ -2364,45 +2093,41 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {sorted.length === 0 ? (
                       <p className="text-sm text-gray-400 text-center py-8">No data yet</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <div className="grid gap-2 px-3 pb-2"
+                      <DataTable className="flex flex-col">
+                        <DataTableHeader className="grid gap-2 px-3 py-1.5"
                           style={{ gridTemplateColumns: "1fr repeat(2, 130px) repeat(2, 80px)" }}>
                           <SortableTH label="Player" k="name" sort={combinedSort} onSort={setCombinedSort} defaultDir="asc" />
                           <SortableTH label="Classic accuracy" k="team_acc" sort={combinedSort} onSort={setCombinedSort} />
                           <SortableTH label="Solo accuracy" k="solo_acc" sort={combinedSort} onSort={setCombinedSort} />
                           <SortableTH label="Classic games" k="team_games" sort={combinedSort} onSort={setCombinedSort} cls="justify-center" />
                           <SortableTH label="Solo" k="solo_games" sort={combinedSort} onSort={setCombinedSort} cls="justify-center" />
-                        </div>
+                        </DataTableHeader>
                         {sorted.map(r => {
                           const ta = Math.round(r.team_acc), sa = Math.round(r.solo_acc)
-                          const tc = ta >= 65 ? "#22c55e" : ta >= 50 ? "#009edf" : ta >= 35 ? "#f59e0b" : ta > 0 ? "#ef4444" : "#d1d5db"
-                          const sc = sa >= 65 ? "#22c55e" : sa >= 50 ? "#009edf" : sa >= 35 ? "#f59e0b" : sa > 0 ? "#ef4444" : "#d1d5db"
+                          const tc = ta < 50 ? "#e21b3c" : "#007ab8"
+                          const sc = sa < 50 ? "#e21b3c" : "#007ab8"
                           return (
-                            <div key={r.real_name} className="grid gap-2 items-center rounded-xl px-3 py-3 hover:bg-gray-50 transition-colors"
+                            <DataTableRow key={r.real_name} className="grid gap-2 items-center px-3 py-2"
                               style={{ gridTemplateColumns: "1fr repeat(2, 130px) repeat(2, 80px)" }}>
                               <span className="text-sm font-semibold text-gray-700 truncate">{r.name}</span>
                               <div className="flex items-center gap-2">
                                 {r.team_games > 0 ? (<>
-                                  <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${Math.max(ta,2)}%`, background: tc }} />
-                                  </div>
+                                  <div className="flex-1"><AccuracyBar value={ta} /></div>
                                   <span className="text-xs font-bold w-9 text-right" style={{ color: tc }}>{ta}%</span>
                                 </>) : <span className="text-xs text-gray-300">—</span>}
                               </div>
                               <div className="flex items-center gap-2">
                                 {r.solo_games > 0 ? (<>
-                                  <div className="flex-1 h-2 rounded-full bg-gray-100 overflow-hidden">
-                                    <div className="h-full rounded-full" style={{ width: `${Math.max(sa,2)}%`, background: sc }} />
-                                  </div>
+                                  <div className="flex-1"><AccuracyBar value={sa} /></div>
                                   <span className="text-xs font-bold w-9 text-right" style={{ color: sc }}>{sa}%</span>
                                 </>) : <span className="text-xs text-gray-300">—</span>}
                               </div>
                               <span className={clsx("text-sm tabular-nums text-center font-semibold", r.team_games > 0 ? "text-gray-700" : "text-gray-300")}>{r.team_games > 0 ? r.team_games : "—"}</span>
                               <span className={clsx("text-sm tabular-nums text-center font-semibold", r.solo_games > 0 ? "text-gray-700" : "text-gray-300")}>{r.solo_games > 0 ? r.solo_games : "—"}</span>
-                            </div>
+                            </DataTableRow>
                           )
                         })}
-                      </div>
+                      </DataTable>
                     )}
                   </div>
                 )

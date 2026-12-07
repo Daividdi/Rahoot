@@ -4,6 +4,7 @@ import clsx from "clsx"
 import { useEffect, useMemo, useState } from "react"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useRouter } from "next/navigation"
+import { DataTable, DataTableHeader, DataTableRow } from "@rahoot/web/components/manager/ui"
 
 type Props = {
   quizzList: any[]
@@ -202,7 +203,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
         <div className="mb-4 flex items-center gap-3">
           <input
             type="text"
-            className="flex-1 rounded-lg border-2 border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-800 outline-none placeholder:text-gray-400 focus:border-primary"
+            className="flex-1 rounded-lg border border-[#dfe7ee] bg-white px-4 py-2.5 text-sm font-semibold text-[#0c2233] outline-none placeholder:text-gray-400 focus:border-primary"
             placeholder="Search players..."
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -210,7 +211,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
           <select
             value={sortBy}
             onChange={e => setSortBy(e.target.value as any)}
-            className="rounded-lg border-2 border-gray-200 bg-white px-3 py-2.5 text-sm font-medium text-gray-600 outline-none"
+            className="rounded-lg border border-[#dfe7ee] bg-white px-3 py-2.5 text-sm font-semibold text-[#5d7182] outline-none focus:border-primary"
           >
             <option value="accuracy">Sort: Best accuracy</option>
             <option value="points">Sort: Most points</option>
@@ -218,24 +219,24 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
           </select>
         </div>
 
-        <div className="rounded-xl bg-white overflow-hidden">
-          <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 text-[11px] font-semibold text-gray-400">
+        <DataTable>
+          <DataTableHeader className="flex gap-3 px-4">
             <div className="w-10 text-center">#</div>
             <div className="flex-1">Player</div>
             <div className="w-16 text-center">Quizzes</div>
             <div className="w-20 text-center">Points</div>
             <div className="w-16 text-center">Correct</div>
             <div className="w-16 text-center">Accuracy</div>
-          </div>
+          </DataTableHeader>
 
           {pageSlice.map((p, i) => {
             const globalIndex = page * PAGE_SIZE + i
             return (
-            <div
+            <DataTableRow
               key={`${p.id}-${globalIndex}`}
               className={clsx(
-                "flex items-center gap-3 border-b border-gray-50 px-4 py-2.5 last:border-0 transition-colors cursor-pointer",
-                selectedPlayerId === p.id ? "bg-primary/5 border-l-2 border-l-primary" : "hover:bg-gray-50"
+                "flex items-center gap-3 px-4 py-2 cursor-pointer",
+                selectedPlayerId === p.id && "bg-[#e6f5fc] shadow-[inset_2px_0_#009edf]"
               )}
               onClick={() => {
                 if (editingId === p.id) return
@@ -302,7 +303,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
               <div className="w-16 text-center">
                 <AccBadge v={p.accuracy} />
               </div>
-            </div>
+            </DataTableRow>
             )
           })}
 
@@ -329,14 +330,14 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
               </button>
             </div>
           )}
-        </div>
+        </DataTable>
       </div>
 
       {/* Player detail panel */}
       {selectedPlayer && (
         <div className="fixed right-0 top-0 h-full w-[375px] bg-white shadow-2xl border-l border-gray-200 flex flex-col z-40 overflow-hidden">
           {/* Header */}
-          <div className="bg-gradient-to-br from-primary to-primary/80 px-5 py-4 text-white">
+          <div className="bg-linear-to-br from-[#003f5c] to-[#007ab8] px-5 py-4 text-white">
             <div className="flex items-start justify-between">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
@@ -377,7 +378,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
 
           {/* Quiz history list */}
           <div className="flex-1 overflow-y-auto">
-            <div className="sticky top-0 bg-gray-50 border-b border-gray-100 px-5 py-2.5 flex items-center justify-between">
+            <div className="sticky top-0 bg-[#f5f8fb] border-b border-[#dfe7ee] px-5 py-2.5 flex items-center justify-between">
               <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
                 Quiz history ({playerHistory.length})
               </p>
@@ -390,7 +391,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
 
             {playerHistory.map((q, i) => (
               <div key={i}
-                className="flex items-start gap-3 border-b border-gray-50 px-5 py-3 last:border-0 hover:bg-gray-50 transition-colors cursor-pointer group"
+                className="flex items-start gap-3 border-b border-[#eef3f7] px-5 py-3 last:border-0 hover:bg-[#e6f5fc] transition-colors cursor-pointer group"
                 onClick={() => router.push(`/reports/${q.id.replace(".json", "")}`)}
               >
                 <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gray-100 text-[11px] font-bold text-gray-500 group-hover:bg-primary/10 group-hover:text-primary transition-colors">

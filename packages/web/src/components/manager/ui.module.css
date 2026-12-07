@@ -1,0 +1,82 @@
+.card {
+  background: white;
+  border: 1px solid #dfe7ee;
+  border-radius: 14px;
+  box-shadow: 0 2px 4px rgb(12 34 51 / 4%);
+}
+
+.table {
+  font-variant-numeric: tabular-nums;
+}
+
+.tableHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 40px;
+  align-items: center;
+  background: #f5f8fb;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  border-bottom: 1px solid #dfe7ee;
+  color: #5d7182;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.tableRow {
+  min-height: 48px;
+  border-bottom: 1px solid #eef3f7;
+  transition: background-color 150ms ease-out;
+}
+
+.tableRow:last-child {
+  border-bottom: 0;
+  border-bottom-right-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+.tableRow:hover,
+.tableRow:focus-within {
+  background-color: #e6f5fc;
+}
+
+.verticalBar,
+.horizontalBar,
+.donut {
+  transform-box: fill-box;
+  animation: grow 500ms ease-out both;
+}
+
+.verticalBar {
+  transform-origin: center bottom;
+  --scale-x: 1;
+  --scale-y: 0;
+}
+
+.horizontalBar {
+  transform-origin: center left;
+  --scale-x: 0;
+  --scale-y: 1;
+}
+
+.donut {
+  transform-origin: center;
+  --scale-x: .72;
+  --scale-y: .72;
+}
+
+@keyframes grow {
+  from { transform: scale(var(--scale-x), var(--scale-y)); }
+  to { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verticalBar,
+  .horizontalBar,
+  .donut {
+    animation: none;
+  }
+}

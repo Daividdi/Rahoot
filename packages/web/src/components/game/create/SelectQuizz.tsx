@@ -836,7 +836,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
 
       <div className="flex-1 overflow-auto min-h-0 px-5 pt-4 pb-2">
       {/* Controls */}
-      <div className="mb-3 flex items-center gap-2 flex-wrap">
+      <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[14px] border border-[#dfe7ee] bg-white p-3.5">
         <input type="text" className="flex-1 min-w-[140px] rounded-lg border-2 border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-800 placeholder:text-gray-400 outline-none focus:border-primary" placeholder="Search quizzes..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} className="rounded-lg border-2 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 outline-none">
           <option value="all">All time</option>
@@ -877,7 +877,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
           const banners = ["linear-gradient(135deg,#0a78b0,#002438)", "linear-gradient(135deg,#26890c,#0b4a2c)", "linear-gradient(135deg,#d89e00,#7a4d00)", "linear-gradient(135deg,#e21b3c,#7a0f22)"]
           return (
             <div key={quizz.id}
-              className={clsx("group flex cursor-pointer flex-col gap-2 rounded-2xl bg-white p-3.5 transition-all", isSelected ? "shadow-[0_0_0_3px_#ffd60a]" : "shadow-[0_1px_0_#dfe7ee,0_0_0_1px_#e8eef3] hover:shadow-[0_0_0_2px_#009edf]")}
+              className={clsx("group flex cursor-pointer flex-col gap-2.5 rounded-[14px] border bg-white p-3.5 transition-[border-color,box-shadow]", isSelected ? "border-[#ffd60a] ring-2 ring-[#ffd60a]" : "border-[#dfe7ee] shadow-sm hover:border-[#009edf] hover:shadow-md")}
               onClick={handleSelect(quizz.id)}
             >
               <div className="relative flex h-24 items-end rounded-xl p-3" style={{ background: banners[index % 4] }}>
@@ -885,19 +885,22 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                 {quizz.group && (
                   <span className="absolute top-3 right-3 rounded-md bg-white/90 px-1.5 py-0.5 text-[10px] font-bold text-[#0c2233]">{quizz.group}</span>
                 )}
-                <span className="ml-auto rounded-md bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white">{quizz.questions?.length || 0} questions</span>
+                {quizz.category && (
+                  <span className="min-w-0 truncate pr-2 text-[11px] font-bold text-white">{quizz.category}</span>
+                )}
+                <span className="ml-auto shrink-0 rounded-md bg-black/25 px-2 py-0.5 text-[11px] font-bold text-white">{quizz.questions?.length || 0} questions</span>
               </div>
               <div className="min-w-0">
                 <div className="line-clamp-2 min-h-[2.5rem] text-[15px] leading-tight font-extrabold text-[#0c2233]">{quizz.subject}</div>
                 <div className="mt-1 truncate text-xs text-[#5d7182]">{quizz.createdBy || "System"} · {quandoJogou || "Never played"}</div>
               </div>
-              <div className="flex items-center gap-3 text-xs text-[#5d7182]">
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#5d7182] tabular-nums">
                 <span><b className="text-[#0c2233]">{playerCount}</b> players</span>
                 <span><b className="text-[#0c2233]">{quizz.totalGamesPlayed || 0}</b> live</span>
                 <span title="Individual solo attempts"><b className={soloCount ? "text-[#009edf]" : "text-[#0c2233]"}>{soloCount}</b> solo</span>
                 <span className="ml-auto">{acc >= 0 ? <AccuracyBadge value={acc} /> : <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-400">--</span>}</span>
               </div>
-              <div className="mt-1 flex items-center gap-1.5">
+              <div className="mt-auto flex items-center gap-1.5 border-t border-[#dfe7ee] pt-2.5">
                 <button onClick={(e) => { e.stopPropagation(); onSelect(quizz.id) }} className="rounded-lg bg-[#009edf] px-3.5 py-1.5 text-xs font-black text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.18)]">▶ Play</button>
                 <button onClick={(e) => handleEdit(quizz, e)} className="rounded-lg px-3 py-1.5 text-xs font-bold text-[#005f8a] ring-1 ring-[#cfe3ef] hover:bg-[#e6f5fc]">Edit</button>
                 <span className="flex-1" />
@@ -912,7 +915,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
 
       </div>{/* end scrollable */}
       {/* Mode picker — always visible, outside scroll area */}
-      <div className="shrink-0 px-5 pb-4 pt-3 bg-[#f8fafc] border-t border-gray-100 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
+      <div className="shrink-0 px-5 pb-4 pt-3 bg-[#f5f8fb] border-t border-[#dfe7ee] shadow-[0_-2px_12px_rgba(12,34,51,0.06)]">
         {!selected && (
           <p className="mb-2 text-center text-xs font-medium text-gray-400">&#9650; Select a quiz above to start playing</p>
         )}
@@ -939,7 +942,6 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-base">⚔️</div>
                   <span className="text-sm font-bold text-gray-800">Team vs Team</span>
                 </div>
-                <span className="rounded-full bg-orange-200 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-orange-700">New</span>
               </div>
               <div className="p-4 flex flex-col flex-1">
                 <p className="text-[11px] text-gray-500 leading-snug flex-1">Players pick Team A or B. Scores balanced by team size — fairer with unequal groups.</p>
