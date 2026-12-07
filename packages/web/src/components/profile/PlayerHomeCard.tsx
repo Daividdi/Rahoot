@@ -74,18 +74,26 @@ function getStoredName(): string {
     return ""
   } catch { return "" }
 }
-function saveStoredName(name: string, keep: boolean): void {
+// The AD account is stored next to the name: the in-game screen only trusts a
+// remembered name that has its account with it.
+const ACCOUNT_KEY = "rahoot_v2_account"
+function saveStoredName(name: string, keep: boolean, account?: string): void {
   try {
     sessionStorage.setItem(STORAGE_KEY, name)
-    if (keep) { localStorage.setItem(STORAGE_KEY, name); localStorage.setItem(KEEP_KEY, "1") }
-    else       { localStorage.removeItem(STORAGE_KEY);    localStorage.removeItem(KEEP_KEY) }
+    if (account) sessionStorage.setItem(ACCOUNT_KEY, account)
+    if (keep) {
+      localStorage.setItem(STORAGE_KEY, name); localStorage.setItem(KEEP_KEY, "1")
+      if (account) localStorage.setItem(ACCOUNT_KEY, account)
+    } else { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(KEEP_KEY); localStorage.removeItem(ACCOUNT_KEY) }
   } catch {}
 }
 function clearStoredName(): void {
   try {
     sessionStorage.removeItem(STORAGE_KEY)
+    sessionStorage.removeItem(ACCOUNT_KEY)
     localStorage.removeItem(STORAGE_KEY)
     localStorage.removeItem(KEEP_KEY)
+    localStorage.removeItem(ACCOUNT_KEY)
   } catch {}
 }
 
@@ -173,11 +181,13 @@ const PlayerHomeCard = () => {
 
   // Auto-join if ?pin=XXXXXX in URL (Moodle embed, direct link)
   useEffect(() => {
-    const pinCode = searchParams.get("pin")
-    if (!isConnected || !pinCode || hasAutoJoinedRef.current) return
+    // Wait for the sign-in: joining without a name leaves the page with nothing to show.
+    const pinCode = (searchParams.get("pin") || "").replace(/\D/g, "")
+    if (!isConnected || !pinCode || !storedName || hasAutoJoinedRef.current) return
+    setPin(pinCode)
     socket?.emit("player:join", pinCode)
     hasAutoJoinedRef.current = true
-  }, [searchParams, isConnected, socket])
+  }, [searchParams, isConnected, socket, storedName])
 
   // Fetch profile when socket is connected and we have a stored name
   useEffect(() => {
@@ -211,11 +221,13 @@ const PlayerHomeCard = () => {
   useEvent("game:successJoin" as any, (gId: string) => {
     if (!pendingGameIdRef.current) return
     const name = getStoredName()
-    try { sessionStorage.removeItem("rahoot_streak") } catch {}
+    try { sessionStorage.removeItem("rahoot_streak"); sessionStorage.setItem("rahoot_home_join", gId) } catch {}
     join(pendingGameIdRef.current)
     login(abbreviateName(name || ""))
     setStatus(STATUS.WAIT as any, { text: "Waiting for the game to start..." } as any)
     pendingGameIdRef.current = null
+    // The home page must not swap to the name screen while we leave for the game.
+    try { sessionStorage.setItem("rahoot_home_join", gId) } catch {}
     router.replace(`/game/${gId}`)
   })
 
@@ -264,7 +276,7 @@ const PlayerHomeCard = () => {
           setAuthLoading(false)
           if (err) { setAuthError("Request timed out. Check your connection."); return }
           if (result?.ok) {
-            saveStoredName(result.fullName, keepLoggedIn)
+            saveStoredName(result.fullName, keepLoggedIn, result.account)
             setStoredName(result.fullName)
             setAvatarUrl(getStoredAvatarUrl())
           } else {

@@ -38,8 +38,27 @@ const SocketContext = createContext<SocketContextValue>({
   reconnect: () => {},
 })
 
-const getSocketServer = async () =>
-  await ky.get("/env").json<{ webUrl: string; socketUrl: string }>()
+// A page left open across a deploy can fail here; try a few times, then reload
+// once so the browser picks up the current version instead of hanging.
+const getSocketServer = async () => {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await ky.get("/env", { retry: 0, timeout: 8000 }).json<{ webUrl: string; socketUrl: string }>()
+    } catch (e) {
+      if (attempt === 3) {
+        try {
+          if (!sessionStorage.getItem("rahoot_env_reload")) {
+            sessionStorage.setItem("rahoot_env_reload", "1")
+            window.location.reload()
+          }
+        } catch {}
+        throw e
+      }
+      await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)))
+    }
+  }
+  throw new Error("unreachable")
+}
 
 const getClientId = (): string => {
   try {
@@ -80,17 +99,23 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
           auth: {
             clientId,
           },
+          reconnection: true,
+          reconnectionDelay: 1000,
+          reconnectionDelayMax: 5000,
         })
 
         setWebUrl(webUrl)
         setSocket(s)
 
         s.on("connect", () => {
+          try { sessionStorage.removeItem("rahoot_env_reload") } catch {}
           setIsConnected(true)
         })
 
-        s.on("disconnect", () => {
+        s.on("disconnect", (reason) => {
           setIsConnected(false)
+          // socket.io does not retry by itself after a server-side disconnect.
+          if (reason === "io server disconnect") setTimeout(() => s?.connect(), 1000)
         })
 
         s.on("connect_error", (err) => {

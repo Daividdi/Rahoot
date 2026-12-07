@@ -372,6 +372,14 @@ export type LdapAuthResult =
   | { ok: false; error: string }
 
 export async function ldapAuthenticate(username: string, password: string): Promise<LdapAuthResult> {
+  // Test copies only: with no directory configured and PREVIEW_LOGIN_PASSWORD set,
+  // any username signs in with that password. Production has LDAP_URL, so this is off.
+  const previewPassword = process.env.PREVIEW_LOGIN_PASSWORD || ""
+  if (!LDAP_URL && previewPassword) {
+    if (password !== previewPassword) return { ok: false, error: "Invalid credentials" }
+    const name = username.trim().replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+    return { ok: true, fullName: abbreviateForUsername(name), account: username.trim().toLowerCase(), displayName: name }
+  }
   const { host, port } = parseHost(LDAP_URL)
   let conn: LdapConn | null = null
 

@@ -103,8 +103,6 @@ function getStoredRealName(): string {
       const l = localStorage.getItem(STORAGE_KEY) || ""
       if (l && localStorage.getItem(ACCOUNT_KEY)) return l
     }
-    sessionStorage.removeItem(STORAGE_KEY)
-    localStorage.removeItem(STORAGE_KEY)
     return ""
   } catch { return "" }
 }
