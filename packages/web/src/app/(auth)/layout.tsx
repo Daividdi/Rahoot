@@ -2,6 +2,7 @@
 
 import logo from "@rahoot/web/assets/logo.svg"
 import AuthLoader from "@rahoot/web/components/AuthLoader"
+import BrandLockup from "@rahoot/web/components/BrandLockup"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import Image from "next/image"
 import Link from "next/link"
@@ -40,11 +41,7 @@ const AuthLayout = ({ children }: PropsWithChildren) => {
     <section className="relative flex min-h-dvh">
       {/* Brand side */}
       <div className="stage-bg relative hidden w-[42%] max-w-[760px] shrink-0 flex-col justify-between overflow-hidden p-[3vw] text-white lg:flex">
-        <div className="relative z-10 flex items-center gap-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/angeltreat-logo.png" alt="Angel TREAT" style={{ height: 26, width: "auto", filter: "brightness(0) invert(1)" }} />
-          <span className="text-2xl font-black tracking-tight">angel<span className="text-[#ffd60a]">·</span>Rahoot</span>
-        </div>
+        <BrandLockup size="lg" tone="dark" className="relative z-10 self-start" />
         <div className="relative z-10">
           <p className="text-[clamp(2.6rem,3.8vw,4.6rem)] leading-[1.04] font-black tracking-[-.02em]">
             Live quizzes,<br />and at your<br />own pace.

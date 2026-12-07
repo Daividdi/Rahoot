@@ -1,5 +1,6 @@
 "use client"
 
+import BrandLockup from "@rahoot/web/components/BrandLockup"
 import clsx from "clsx"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
@@ -976,12 +977,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     <div className="flex" style={{ height: "100vh", overflow: "hidden", background: "#f8fafc", width: "100%" }}>
 
       {/* ═══ LEFT SIDEBAR — five areas ═════════════════════════════════════ */}
-      <aside className="flex w-60 shrink-0 flex-col border-r border-[#dfe7ee] bg-white" style={{ height: "100vh" }}>
-        <div className="flex flex-col gap-1 px-5 pt-6 pb-5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/angeltreat-logo.png" alt="Angel TREAT" style={{ height: 18, width: "auto", alignSelf: "flex-start" }} />
-          <span className="text-[1.6rem] font-black tracking-tight text-[#005f8a]">angel<span className="text-[#009edf]">·</span>Rahoot</span>
-        </div>
+      <aside className="flex w-[22rem] shrink-0 flex-col border-r border-[#dfe7ee] bg-white" style={{ height: "100vh" }}>
+        <BrandLockup size="md" tone="light" className="px-5 pt-6 pb-5" />
         <nav className="flex flex-1 flex-col gap-1 px-3">
           {AREAS.map(area => {
             const on = area.views.some(v => v.id === activeView)
