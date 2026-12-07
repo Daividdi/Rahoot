@@ -4,6 +4,7 @@ import { STATUS } from "@rahoot/common/types/game/status"
 
 import Button from "@rahoot/web/components/Button"
 import Input from "@rahoot/web/components/Input"
+import FieldFeedback from "@rahoot/web/components/FieldFeedback"
 import TierBadge from "@rahoot/web/components/profile/TierBadge"
 import XpBar from "@rahoot/web/components/profile/XpBar"
 import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -12,7 +13,8 @@ import { useSearchParams, useRouter } from "next/navigation"
 import AvatarDisplay from "@rahoot/web/components/profile/AvatarDisplay"
 import Link from "next/link"
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react"
-import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import toast from "react-hot-toast"
 
 const STORAGE_KEY = "rahoot_v2_name"
 const ACCOUNT_KEY = "rahoot_v2_account"
@@ -237,22 +239,21 @@ const PlayerHomeCard = () => {
     return () => { (socket as any).off("player:profile", handler) }
   }, [socket])
 
-  useEvent("game:errorMessage", setPinError)
+  useEvent("game:errorMessage", (message) => {
+    setPinError(message.startsWith("Room not found") ? "That code didn’t match a room. Ask your host for the current PIN." : message)
+  })
 
   const handleJoin = useCallback(() => {
     const code = pin.trim()
 
-    if (!code) {
+    if (code.length !== 6) {
+      setPinError("Enter the six digits shown on your host’s screen.")
       return
     }
 
     setPinError("")
     socket?.emit("player:join", code)
   }, [pin, socket])
-
-  const onEnter = (fn: () => void) => (e: KeyboardEvent) => {
-    if (e.key === "Enter") fn()
-  }
 
   // ── Loading shell ─────────────────────────────────────────
   if (storedName === null) {
@@ -262,7 +263,10 @@ const PlayerHomeCard = () => {
   // ── First-time user: LDAP login ───────────────────────────
   if (!storedName) {
     const handleLdapAuth = () => {
-      if (!ldapUser.trim() || !ldapPass.trim()) return
+      if (!ldapUser.trim() || !ldapPass.trim()) {
+        setAuthError("Enter your network username and password to continue.")
+        return
+      }
       if (!socket || !isConnected) { setAuthError("Not connected — please wait and try again."); return }
       setAuthLoading(true)
       setAuthError("")
@@ -273,6 +277,7 @@ const PlayerHomeCard = () => {
           if (result?.ok) {
             saveStoredName(result.fullName, result.account, keepLoggedIn)
             setStoredName(result.fullName)
+            toast.success("Signed in!", { icon: "✨" })
             setAvatarUrl(getStoredAvatarUrl())
             const pendingRoom = pendingRoomRef.current
             if (pendingRoom && !pendingRoom.username) loginToRoom(pendingRoom.gameId, result.fullName)
@@ -284,30 +289,37 @@ const PlayerHomeCard = () => {
       )
     }
     return (
-      <div className="card-pop z-10 flex w-full max-w-sm flex-col gap-4 rounded-2xl bg-white p-6">
+      <form
+        className="card-pop z-10 flex w-full max-w-sm flex-col gap-4 bg-white p-6"
+        onSubmit={(event) => { event.preventDefault(); handleLdapAuth() }}
+      >
         <div>
-          <h2 className="text-lg font-bold text-gray-800">Welcome!</h2>
+          <h2 className="text-xl font-extrabold text-ink">Welcome!</h2>
           <p className="text-sm text-gray-400">Sign in with your network credentials.</p>
         </div>
         <div className="flex flex-col gap-2">
           <Input
+            aria-label="Network username"
+            aria-describedby="home-signin-feedback"
             value={ldapUser}
-            onChange={(e) => setLdapUser(e.target.value)}
-            onKeyDown={onEnter(handleLdapAuth)}
+            onChange={(e) => { setLdapUser(e.target.value); setAuthError("") }}
             placeholder="Username"
+            autoComplete="username"
             maxLength={40}
             autoFocus
             disabled={authLoading}
           />
-          <input
+          <Input
             type="password"
+            aria-label="Network password"
+            aria-describedby="home-signin-feedback"
+            aria-invalid={Boolean(authError)}
             value={ldapPass}
-            onChange={(e) => setLdapPass(e.target.value)}
-            onKeyDown={onEnter(handleLdapAuth)}
-            placeholder="Password"
+            onChange={(e) => { setLdapPass(e.target.value); setAuthError("") }}
+            placeholder="Your network password"
+            autoComplete="current-password"
             maxLength={80}
             disabled={authLoading}
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
           />
           <label className="flex cursor-pointer items-center gap-2 select-none">
             <input
@@ -315,18 +327,16 @@ const PlayerHomeCard = () => {
               checked={keepLoggedIn}
               onChange={e => setKeepLoggedIn(e.target.checked)}
               disabled={authLoading}
-              className="h-4 w-4 rounded border-gray-300 text-primary accent-primary"
+              className="toggle-chunky"
             />
             <span className="text-xs text-gray-500">Keep me signed in</span>
           </label>
         </div>
-        {authError && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">{authError}</p>
-        )}
-        <Button onClick={handleLdapAuth} disabled={authLoading}>
+        <FieldFeedback id="home-signin-feedback" message={authError} />
+        <Button type="submit" disabled={authLoading}>
           {authLoading ? "Signing in…" : "Continue"}
         </Button>
-      </div>
+      </form>
     )
   }
 
@@ -394,7 +404,7 @@ const PlayerHomeCard = () => {
             setPin("")
             setPinError("")
           }}
-          className="absolute top-3 right-3 min-h-10 rounded-full bg-[#003f5c]/70 px-3 text-xs font-bold text-white transition-colors hover:bg-[#003f5c]"
+          className="btn-chunky absolute top-3 right-3 min-h-10 rounded-full bg-[#003f5c]/70 px-3 text-xs font-bold text-white hover:bg-[#003f5c]"
           title="Switch user"
         >
           Not you?
@@ -416,24 +426,21 @@ const PlayerHomeCard = () => {
               aria-invalid={Boolean(pinError)}
               value={pin}
               onChange={(event) => {
-                setPin(event.target.value.replace(/\D/gu, ""))
+                setPin(event.target.value.replace(/\D/gu, "").slice(0, 6))
                 setPinError("")
               }}
-              placeholder="Game code"
+              placeholder="123 456"
               inputMode="numeric"
               pattern="[0-9]*"
-              maxLength={6}
               enterKeyHint="go"
               autoComplete="off"
-              className="h-14 min-w-0 flex-1 px-2 text-center text-2xl! font-black! tracking-[0.3em] tabular-nums aria-invalid:border-[#e21b3c]"
+              className="h-14 min-w-0 flex-1 px-2 text-center text-2xl! font-black! tracking-[0.3em] tabular-nums"
             />
             <Button type="submit" disabled={!pin} className="h-14 shrink-0 px-7 font-extrabold! disabled:opacity-50">
               Join
             </Button>
           </div>
-          <div id="profile-pin-error" aria-live="polite" className="h-6 pt-0.5 text-[11px] leading-[11px] font-semibold text-[#b5102e]">
-            <span className="line-clamp-2">{pinError}</span>
-          </div>
+          <FieldFeedback id="profile-pin-error" message={pinError} className="min-h-6 pt-1" />
           <div className="flex h-6 items-center justify-center gap-6 text-xs font-bold text-[#5d7182]">
             <button
               type="button"
@@ -483,7 +490,7 @@ const PlayerHomeCard = () => {
                       },
                     )
                   }}
-                  className="flex items-center gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 hover:bg-gray-100"
+                  className="btn-chunky flex items-center gap-2 rounded-lg bg-gray-50 px-2.5 py-1.5 hover:bg-gray-100"
                 >
                   {reviewLoading === s.sessionId
                     ? <span className="flex-1 text-left text-xs text-gray-400">Loading…</span>

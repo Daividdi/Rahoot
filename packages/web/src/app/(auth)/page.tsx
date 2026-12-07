@@ -18,7 +18,7 @@ const Home = () => {
   }, [connect, isConnected])
 
   useEvent("game:errorMessage", (message) => {
-    toast.error(message)
+    if (player && !player.username) toast.error(message)
   })
 
   // Only a room join that still needs an identity opens the avatar picker.

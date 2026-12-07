@@ -195,7 +195,7 @@ const Answers = ({
           <button
             onClick={handleConfirm}
             disabled={selectedAnswers.length === 0}
-            className="rounded-2xl bg-[#009edf] px-8 py-3 text-lg font-black text-white shadow-[inset_0_-4px_0_rgba(0,0,0,.18)] disabled:opacity-40"
+            className="btn-chunky rounded-2xl bg-[#009edf] px-8 py-3 text-lg font-black text-white"
           >
             {selectedAnswers.length === 0 ? "Confirm" : `Confirm (${selectedAnswers.length}) · Enter`}
           </button>

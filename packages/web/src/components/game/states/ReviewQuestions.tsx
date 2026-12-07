@@ -65,11 +65,11 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
       {isManager ? (
         <div className="flex items-center justify-between gap-3">
           <button disabled={currentIndex === 0} onClick={handlePrev}
-            className="rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">← Previous</button>
+            className="btn-chunky rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">← Previous</button>
           <button onClick={handlePodium}
-            className="rounded-2xl bg-[#ffd60a] px-10 py-3 text-lg font-black text-[#0c2233] shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]">🏆 Show the podium</button>
+            className="btn-chunky rounded-2xl bg-[#ffd60a] px-10 py-3 text-lg font-black text-[#0c2233] shadow-[inset_0_-4px_0_rgba(0,0,0,.18)]">🏆 Show the podium</button>
           <button disabled={currentIndex === total - 1} onClick={handleNext}
-            className="rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">Next →</button>
+            className="btn-chunky rounded-2xl bg-white/12 px-6 py-3 text-lg font-bold text-white hover:bg-white/20 disabled:opacity-30">Next →</button>
         </div>
       ) : (
         <p className="text-center text-base font-semibold text-white/60">The host is going through the answers…</p>

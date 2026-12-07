@@ -90,6 +90,65 @@
     opacity: 0.55;
   }
 
+  .toggle-chunky {
+    appearance: none;
+    display: inline-grid;
+    flex-shrink: 0;
+    align-items: center;
+    width: 2.625rem;
+    height: 1.5rem;
+    padding: 2px;
+    border: 2px solid var(--field-border);
+    border-radius: var(--radius-pill);
+    background: #deeaf1;
+    box-shadow: var(--chunk-shadow);
+    transition: background-color var(--spring-fast) ease;
+    cursor: pointer;
+  }
+
+  .toggle-chunky::before {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 2px rgb(12 34 51 / 0.28);
+    transition: translate var(--spring-pop) var(--spring-ease);
+  }
+
+  .toggle-chunky:checked {
+    background: var(--color-navy);
+    border-color: var(--color-navy);
+  }
+
+  .toggle-chunky:checked::before {
+    translate: 1.125rem 0;
+  }
+
+  .toggle-chunky:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  @media (forced-colors: active) {
+    .toggle-chunky {
+      appearance: auto;
+    }
+    .toggle-chunky::before {
+      content: none;
+    }
+  }
+
+  .field-feedback {
+    border-radius: var(--radius-field);
+    animation: field-pop var(--spring-pop) var(--spring-ease) both;
+  }
+
+  @keyframes field-pop {
+    from { opacity: 0; scale: 0.96; }
+    to { opacity: 1; scale: 1; }
+  }
+
   .card-pop {
     border-radius: var(--radius-card);
     box-shadow: inset 0 -5px 0 rgb(0 63 92 / 0.08), 0 8px 24px -12px rgb(0 63 92 / 0.24);

@@ -359,8 +359,9 @@ export default function AvatarPickerPage() {
               <input
                 value={query}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search avatar…"
-                className="mb-3 w-full rounded-xl bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/50 ring-1 ring-white/20 focus:outline-none focus:ring-white/50"
+                aria-label="Search avatars"
+                placeholder="Find your avatar…"
+                className="input-chunky mb-3 min-h-10 w-full border-white/30 bg-white/10 px-3 py-2 text-sm text-white placeholder:text-white/75"
               />
               {!catalog && <div className="py-10 text-center text-sm text-white/60">Loading…</div>}
               {catalog && catalog.ok === false && (
@@ -635,7 +636,7 @@ function ClassicPane({
           </div>
           <button
             onClick={handleShuffle}
-            className="rounded-full bg-white/90 px-4 py-1.5 text-xs font-bold text-indigo-900 shadow hover:brightness-110 active:scale-[0.96] transition"
+            className="btn-chunky rounded-full bg-white/90 px-4 py-1.5 text-xs font-bold text-indigo-900 shadow hover:brightness-110 active:scale-[0.96] transition"
           >
             🎲 Shuffle
           </button>

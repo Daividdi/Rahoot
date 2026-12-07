@@ -204,7 +204,7 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
       <header className="relative z-50 flex items-center justify-between gap-4 px-[3vw] pt-6">
         <Logo />
         <Pill className="text-base">{subject} · {top.length} on the podium</Pill>
-        <button onClick={handleExit} className="rounded-full bg-white/12 px-5 py-2 text-sm font-bold text-white hover:bg-white/20">
+        <button onClick={handleExit} className="btn-chunky rounded-full bg-white/12 px-5 py-2 text-sm font-bold text-white hover:bg-white/20">
           Back to Manager
         </button>
       </header>

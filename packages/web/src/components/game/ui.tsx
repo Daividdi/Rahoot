@@ -110,13 +110,13 @@ export const AnswerTile = ({ index, children, hotkey, state = "normal", onClick,
     <Tag
       onClick={onClick}
       className={clsx(
-        "relative flex w-full items-center gap-5 rounded-2xl text-left font-bold text-white transition-opacity duration-200",
-        onClick ? "btn-chunky" : "shadow-[var(--chunk-shadow)]",
+        "relative flex w-full items-center gap-5 rounded-2xl text-left font-bold text-white",
+        onClick ? "btn-chunky" : "shadow-[var(--chunk-shadow)] transition-opacity duration-200",
         ANSWER_BG[index % 4],
         big ? "min-h-[7.5rem] px-7 py-6 text-[clamp(1.25rem,1.6vw,2.1rem)]" : "min-h-[5.5rem] px-6 py-5 text-[clamp(1.1rem,1.35vw,1.6rem)]",
         state === "dim" && "opacity-30 saturate-50",
         state === "correct" && "ring-[6px] ring-white",
-        selected && "ring-[5px] ring-white ring-offset-4 ring-offset-transparent",
+        selected && "outline-[5px] outline-offset-4 outline-white focus-visible:outline-accent",
       )}
     >
       <Shape index={index} className={big ? "h-11 w-11 shrink-0" : "h-9 w-9 shrink-0"} />

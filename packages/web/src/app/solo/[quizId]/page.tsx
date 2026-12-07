@@ -2,6 +2,7 @@
 
 import Button from "@rahoot/web/components/Button"
 import Input from "@rahoot/web/components/Input"
+import FieldFeedback from "@rahoot/web/components/FieldFeedback"
 import TierBadge from "@rahoot/web/components/profile/TierBadge"
 import AnswerButton from "@rahoot/web/components/AnswerButton"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -436,7 +437,10 @@ export default function SoloGamePage() {
   // ── LDAP login ────────────────────────────────────────────────────────────
   if (needName) {
     const handleLdapAuth = () => {
-      if (!ldapUser.trim() || !ldapPass.trim()) return
+      if (!ldapUser.trim() || !ldapPass.trim()) {
+        setAuthError("Enter your network username and password to continue.")
+        return
+      }
       if (!socket || !isConnected) {
         setAuthError("Not connected — please wait and try again.")
         return
@@ -493,22 +497,28 @@ export default function SoloGamePage() {
           <div className="flex flex-col gap-2">
             <Input
               value={ldapUser}
-              onChange={(e) => setLdapUser(e.target.value)}
+              aria-label="Network username"
+              aria-describedby="solo-signin-feedback"
+              autoComplete="username"
+              onChange={(e) => { setLdapUser(e.target.value); setAuthError("") }}
               onKeyDown={onEnter}
               placeholder="Username"
               maxLength={40}
               autoFocus
               disabled={authLoading}
             />
-            <input
+            <Input
               type="password"
+              aria-label="Network password"
+              aria-describedby="solo-signin-feedback"
+              aria-invalid={Boolean(authError)}
+              autoComplete="current-password"
               value={ldapPass}
-              onChange={(e) => setLdapPass(e.target.value)}
+              onChange={(e) => { setLdapPass(e.target.value); setAuthError("") }}
               onKeyDown={onEnter}
-              placeholder="Password"
+              placeholder="Your network password"
               maxLength={80}
               disabled={authLoading}
-              className="focus:border-primary focus:ring-primary/20 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-800 placeholder-gray-400 outline-none focus:ring-2 disabled:opacity-50"
             />
             <label className="flex cursor-pointer items-center gap-2 select-none">
               <input
@@ -516,16 +526,12 @@ export default function SoloGamePage() {
                 checked={keepLoggedIn}
                 onChange={(e) => setKeepLoggedIn(e.target.checked)}
                 disabled={authLoading}
-                className="accent-primary h-4 w-4 rounded border-gray-300"
+                className="toggle-chunky"
               />
               <span className="text-xs text-gray-500">Keep me signed in</span>
             </label>
           </div>
-          {authError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
-              {authError}
-            </p>
-          )}
+          <FieldFeedback id="solo-signin-feedback" message={authError} />
           <Button onClick={handleLdapAuth} disabled={authLoading}>
             {authLoading ? "Signing in…" : "Continue"}
           </Button>

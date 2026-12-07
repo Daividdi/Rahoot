@@ -8,7 +8,8 @@ import AuthLoader from "@rahoot/web/components/AuthLoader"
 import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useManagerStore } from "@rahoot/web/stores/manager"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
+import toast from "react-hot-toast"
 
 const Manager = () => {
   const { setGameId, setStatus } = useManagerStore()
@@ -17,6 +18,7 @@ const Manager = () => {
   const { socket } = useSocket()
   const soloQuiz = searchParams.get("soloQuiz")?.trim() || ""
 
+  const manualSignIn = useRef(false)
   const [isAuth, setIsAuth] = useState(false)
   const [isCheckingAuth, setIsCheckingAuth] = useState(false)
   const [quizzList, setQuizzList] = useState<QuizzWithId[]>([])
@@ -31,6 +33,10 @@ const Manager = () => {
   }, [socket])
 
   useEvent("manager:quizzList", (quizzList) => {
+    if (manualSignIn.current) {
+      toast.success("Your quiz desk is ready!", { icon: "✨" })
+      manualSignIn.current = false
+    }
     setIsAuth(true)
     setIsCheckingAuth(false)
     setQuizzList(quizzList)
@@ -41,6 +47,7 @@ const Manager = () => {
   })
 
   useEvent("manager:errorMessage", () => {
+    manualSignIn.current = false
     setIsCheckingAuth(false)
     sessionStorage.removeItem("manager_auth_token")
   })
@@ -52,6 +59,7 @@ const Manager = () => {
   })
 
   const handleAuth = (password: string) => {
+    manualSignIn.current = true
     sessionStorage.setItem("manager_auth_token", password)
     socket?.emit("manager:auth", password)
   }

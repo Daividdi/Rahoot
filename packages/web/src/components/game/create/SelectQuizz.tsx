@@ -2,6 +2,7 @@
 
 import { QuizzWithId } from "@rahoot/common/types/game"
 import Button from "@rahoot/web/components/Button"
+import FieldFeedback from "@rahoot/web/components/FieldFeedback"
 import clsx from "clsx"
 import React, { useState, useEffect, useRef, useCallback } from "react"
 import toast from "react-hot-toast"
@@ -10,12 +11,14 @@ import { useRouter, useSearchParams } from "next/navigation"
 
 // Textarea que quebra linha e cresce com o conteúdo (auto-size), substituindo
 // o input de uma linha que truncava textos longos no editor.
-function AutoTextarea({ value, onChange, className, placeholder, style }: {
+function AutoTextarea({ value, onChange, className, placeholder, style, label, invalid }: {
   value: string
   onChange: (_v: string) => void
   className?: string
   placeholder?: string
   style?: React.CSSProperties
+  label: string
+  invalid?: boolean
 }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const resize = () => {
@@ -31,6 +34,9 @@ function AutoTextarea({ value, onChange, className, placeholder, style }: {
       rows={1}
       value={value}
       placeholder={placeholder}
+      aria-label={label}
+      aria-invalid={invalid}
+      aria-describedby={invalid ? "editor-save-feedback" : undefined}
       onChange={(e) => onChange(e.target.value)}
       onInput={resize}
       className={className}
@@ -251,6 +257,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
   const [draftKey, setDraftKey] = useState("new")
   const [countdown, setCountdown] = useState(60)
   const [savePulse, setSavePulse] = useState(false)
+  const [attemptedSave, setAttemptedSave] = useState(false)
   const countdownRef = useRef(60)
   const latestDraft = useRef<any>({})
   const questionsEndRef = useRef<HTMLDivElement>(null)
@@ -362,6 +369,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
 
   // ─ editor open helpers ─
   const openEditor = (opts: { editId: string | null; subject: string; createdBy: string; region: string; category: string; group: string; soloAttempts: number; soloReview?: string; questions: any[] }) => {
+    setAttemptedSave(false)
     const key = opts.editId || "new"
     const draft = loadDraft(key)
     if (draft && draft.savedAt) {
@@ -430,10 +438,19 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     router.push(`/reports/${id.replace(".json", "")}`)
   }
 
+  const saveError = !subject.trim()
+    ? "Give your quiz a title."
+    : !createdBy.trim()
+      ? "Add your name so the team knows who made it."
+      : questions.some((q) => !q.question.trim())
+        ? "Add text to each question before saving."
+        : ""
+
   const handleSaveQuiz = () => {
-    if (!subject.trim()) return toast.error("The quiz needs a title!")
-    if (!createdBy.trim()) return toast.error("Please provide the author's name!")
-    if (questions.some((q) => !q.question.trim())) return toast.error("All questions must have text!")
+    if (saveError) {
+      setAttemptedSave(true)
+      return
+    }
     const existing = localList.find((q: any) => q.id === editId)
     const createdAt = editId && existing?.createdAt ? existing.createdAt : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date())
     const filteredQs = questions.map((q) => {
@@ -528,14 +545,14 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     return (
       <div className="flex flex-col h-full">
         {/* Editor toolbar — stays fixed at top */}
-        <div className="shrink-0 rounded-xl bg-white border border-gray-200 shadow-sm overflow-hidden mb-3">
+        <div className="card-pop mb-3 shrink-0 border border-[#dce7ee] bg-white">
 
           {/* Row 1: title + primary actions */}
           <div className="flex items-center gap-3 px-4 py-3">
             <button
               onClick={() => setIsCreating(false)}
               title="Back to list"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors"
+              className="btn-chunky flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-200 bg-gray-50 text-gray-500 hover:bg-gray-100"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-4 w-4"><path d="M15 18l-6-6 6-6"/></svg>
             </button>
@@ -545,19 +562,9 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
               <p className="truncate text-sm font-bold text-gray-800">{subject || "Untitled Quiz"}</p>
             </div>
 
-            <div
-              className={"flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-all duration-500 " + (savePulse ? "border-green-200 bg-green-50 text-green-700" : "border-gray-200 bg-gray-50 text-gray-400")}
-              title={savePulse ? "Draft saved" : ("Next auto-save in " + countdown + "s")}
-            >
-              {savePulse ? (
-                <>
-                  <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" className="h-3.5 w-3.5 shrink-0 text-green-600">
-                    <path d="M2.5 7l3 3 6-6"/>
-                  </svg>
-                  Saved
-                </>
-              ) : (
-                <>
+            <FieldFeedback message={savePulse ? "Draft saved" : ""} tone="success" />
+            {!savePulse && (
+              <div className="chip shrink-0 bg-[#edf4f8] text-[#526b7e] tabular-nums">
                   <svg width="14" height="14" viewBox="0 0 14 14" className="shrink-0 -rotate-90">
                     <circle cx="7" cy="7" r={r} fill="none" stroke="#e5e7eb" strokeWidth="2"/>
                     <circle cx="7" cy="7" r={r} fill="none" stroke="#009edf" strokeWidth="2"
@@ -568,13 +575,12 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                     />
                   </svg>
                   <span>Auto-save {countdown}s</span>
-                </>
-              )}
-            </div>
+              </div>
+            )}
 
             <button
               onClick={() => setIsCreating(false)}
-              className="hidden sm:block rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+              className="btn-chunky hidden sm:block rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-400 hover:text-gray-600 hover:bg-gray-100"
             >
               Cancel
             </button>
@@ -583,32 +589,34 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
             </Button>
           </div>
 
+          <FieldFeedback id="editor-save-feedback" message={attemptedSave ? saveError : ""} className="px-4 [&:not(:empty)]:pb-3" />
+
           {/* Row 2: secondary toolbar */}
-          <div className="flex items-center gap-2 border-t border-gray-100 bg-gray-50 px-4 py-2">
+          <div className="flex items-center gap-2 rounded-b-[var(--radius-card)] border-t border-gray-100 bg-[#f0f6fa] px-4 py-2">
             <span className="mr-1 text-[10px] font-bold uppercase tracking-widest text-gray-400">Questions</span>
             <button
               onClick={downloadTemplate}
-              className="flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary transition-colors"
+              className="btn-chunky flex items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-3.5 w-3.5 shrink-0">
                 <path d="M8 2v7M5 6l3 3 3-3M2 12h12"/>
               </svg>
               Download Template
             </button>
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary transition-colors">
+            <label className="btn-chunky flex min-h-10 cursor-pointer items-center gap-1.5 border focus-within:[outline:var(--focus-ring)] border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-3.5 w-3.5 shrink-0">
                 <path d="M8 10V3M5 6l3-3 3 3M2 12h12"/>
               </svg>
               Import Questions
-              <input type="file" className="hidden" accept=".csv,.xlsx,.json" onChange={handleImportQuestions} />
+              <input type="file" className="sr-only" accept=".csv,.xlsx,.json" onChange={handleImportQuestions} />
             </label>
             <div className="ml-auto h-5 w-px bg-gray-200" />
-            <label className="flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary transition-colors">
+            <label className="btn-chunky flex min-h-10 cursor-pointer items-center gap-1.5 border focus-within:[outline:var(--focus-ring)] border-gray-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-gray-600 hover:border-primary hover:text-primary">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-3.5 w-3.5 shrink-0">
                 <path d="M2 4h12M2 8h8M2 12h5M11 10v5M9 12l2 2 2-2"/>
               </svg>
               Import Full Quiz
-              <input type="file" className="hidden" accept=".json,.csv,.xlsx" onChange={handleQuizImportFile} />
+              <input type="file" className="sr-only" accept=".json,.csv,.xlsx" onChange={handleQuizImportFile} />
             </label>
           </div>
         </div>
@@ -617,35 +625,35 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-3 pb-4">
 
         {/* Quiz metadata */}
-        <div className="rounded-xl bg-white border border-gray-100 shadow-sm p-3">
+        <div className="card-pop border border-[#dce7ee] bg-white p-4">
           <div className="flex gap-2 flex-wrap">
             <div className="flex-[3] min-w-[160px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">Quiz title</label>
-              <input className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 placeholder:text-gray-400 focus:border-primary focus:bg-white outline-none" placeholder="e.g. Tooth Anatomy Review" value={subject} onChange={(e) => setSubject(e.target.value)} />
+              <label htmlFor="quiz-title" className="mb-1.5 block text-xs font-bold text-[#526b7e]">Quiz title</label>
+              <input className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-title" aria-invalid={attemptedSave && !subject.trim()} aria-describedby="editor-save-feedback" placeholder="e.g. Anatomy quick round" value={subject} onChange={(e) => setSubject(e.target.value)} />
             </div>
             <div className="flex-[2] min-w-[120px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">Author</label>
-              <input className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 placeholder:text-gray-400 focus:border-primary focus:bg-white outline-none" placeholder="Your name" value={createdBy} onChange={(e) => setCreatedBy(e.target.value)} />
+              <label htmlFor="quiz-author" className="mb-1.5 block text-xs font-bold text-[#526b7e]">Author</label>
+              <input className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-author" aria-invalid={attemptedSave && !createdBy.trim()} aria-describedby="editor-save-feedback" placeholder="Your name" value={createdBy} onChange={(e) => setCreatedBy(e.target.value)} />
             </div>
             <div className="flex-[2] min-w-[110px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">Region</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-primary cursor-pointer" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select>
+              <label htmlFor="quiz-region" className="mb-1.5 block text-xs font-bold text-[#526b7e]">Region</label>
+              <select className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-region" value={region} onChange={(e) => setRegion(e.target.value)}>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select>
             </div>
             <div className="flex-[2] min-w-[110px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">Category</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-primary cursor-pointer" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+              <label htmlFor="quiz-category" className="mb-1.5 block text-xs font-bold text-[#526b7e]">Category</label>
+              <select className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-category" value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
             </div>
             <div className="flex-1 min-w-[80px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400">Group</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-primary cursor-pointer" value={group} onChange={(e) => setGroup(e.target.value)}>{GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
+              <label htmlFor="quiz-group" className="mb-1.5 block text-xs font-bold text-[#526b7e]">Group</label>
+              <select className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-group" value={group} onChange={(e) => setGroup(e.target.value)}>{GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
             </div>
             <div className="flex-1 min-w-[92px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400" title="How many times each person may take this quiz in solo mode. Live sessions are not affected.">Solo tries</label>
-              <input type="number" min={1} max={99} className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-primary focus:bg-white" value={soloAttempts} onChange={(e) => setSoloAttempts(Math.min(99, Math.max(1, Number(e.target.value) || 1)))} />
+              <label htmlFor="quiz-solo-tries" className="mb-1.5 block text-xs font-bold text-[#526b7e]" title="How many times each person may take this quiz in solo mode. Live sessions are not affected.">Solo tries</label>
+              <input type="number" min={1} max={99} className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-solo-tries" value={soloAttempts} onChange={(e) => setSoloAttempts(Math.min(99, Math.max(1, Number(e.target.value) || 1)))} />
             </div>
             <div className="flex-1 min-w-[150px]">
-              <label className="mb-0.5 block text-[10px] font-bold uppercase tracking-widest text-gray-400" title="Whether a designer may see the correct answers when reviewing their own solo attempt. Live sessions are not affected.">Solo review</label>
-              <select className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm font-semibold text-gray-800 outline-none focus:border-primary cursor-pointer" value={soloReview} onChange={(e) => setSoloReview(e.target.value)}>
+              <label htmlFor="quiz-solo-review" className="mb-1.5 block text-xs font-bold text-[#526b7e]" title="Whether a designer may see the correct answers when reviewing their own solo attempt. Live sessions are not affected.">Solo review</label>
+              <select className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-solo-review" value={soloReview} onChange={(e) => setSoloReview(e.target.value)}>
                 <option value="after_attempts">Answers after last try</option>
                 <option value="always">Answers right away</option>
                 <option value="never">No answers, only right/wrong</option>
@@ -657,7 +665,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         {/* Questions */}
         <div className="flex flex-col gap-3">
           {questions.map((q: any, qi: number) => (
-            <div key={qi} className="rounded-xl bg-white p-4 shadow-sm border border-gray-100">
+            <div key={qi} className="card-pop border border-[#dce7ee] bg-white p-4">
               {/* Question header */}
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-primary">Question {qi + 1}</span>
@@ -676,18 +684,20 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                         updated[qi] = { ...updated[qi], multipleAnswers: isMulti, solution: newSol }
                         setQuestions(updated)
                       }}
-                      className="h-3.5 w-3.5 accent-primary cursor-pointer"
+                      className="toggle-chunky"
                     />
                     Multiple answers
                   </label>
-                  <button onClick={() => removeQuestion(qi)} className="text-xs font-semibold text-red-400 hover:text-red-600">Remove</button>
+                  <button onClick={() => removeQuestion(qi)} className="btn-chunky bg-red-50 px-3 py-2 text-xs font-bold text-[#9e1633]">Remove</button>
                 </div>
               </div>
 
               {/* Question text */}
               <AutoTextarea
-                className="mb-3 w-full rounded-lg border-2 border-gray-200 bg-gray-50 px-3 py-2.5 text-sm font-medium leading-relaxed text-gray-800 placeholder:text-gray-400 outline-none transition-colors focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/10"
-                placeholder="Type the question here..."
+                className="input-chunky mb-3 min-h-10 w-full px-3 py-2.5 text-sm font-semibold leading-relaxed"
+                label={`Question ${qi + 1} text`}
+                invalid={attemptedSave && !q.question.trim()}
+                placeholder="What do you want to ask?"
                 value={q.question}
                 onChange={(v) => updateQuestion(qi, "question", v)}
               />
@@ -698,12 +708,12 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                   <div className="relative rounded-xl overflow-hidden border border-gray-200 bg-gray-50 group">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={q.image} alt="" className="w-full object-contain max-h-56 rounded-xl ring-1 ring-inset ring-black/10" style={{ background: "#f8f9fa" }} />
-                    <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
                       <label className="cursor-pointer flex items-center gap-1 rounded-lg bg-black/60 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-primary transition-colors">
                         ✎ Change
-                        <input type="file" className="hidden" accept="image/*" onChange={handleQuestionImageUpload(qi)} />
+                        <input type="file" className="sr-only" accept="image/*" onChange={handleQuestionImageUpload(qi)} />
                       </label>
-                      <button onClick={() => updateQuestion(qi, "image", "")} className="rounded-lg bg-red-500/80 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-red-600 transition-colors">✕ Remove</button>
+                      <button onClick={() => updateQuestion(qi, "image", "")} className="btn-chunky rounded-lg bg-red-500/80 px-2.5 py-1 text-[10px] font-bold text-white hover:bg-red-600">✕ Remove</button>
                     </div>
                   </div>
                 ) : (
@@ -717,7 +727,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                       <div className="text-xs font-bold">Add question image</div>
                       <div className="text-[10px] opacity-60 mt-0.5">Click to upload · PNG, JPG, GIF</div>
                     </div>
-                    <input type="file" className="hidden" accept="image/*" onChange={handleQuestionImageUpload(qi)} />
+                    <input type="file" className="sr-only" accept="image/*" onChange={handleQuestionImageUpload(qi)} />
                   </label>
                 )}
               </div>
@@ -732,12 +742,12 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                         <>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={q.answerImages[ai]!} alt="" className="w-full h-full object-cover" />
-                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 opacity-0 group-hover/img:opacity-100 bg-black/40 transition-opacity">
+                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 opacity-0 group-hover/img:opacity-100 group-focus-within/img:opacity-100 bg-black/40 transition-opacity">
                             <label className="cursor-pointer rounded bg-white/25 px-2 py-0.5 text-[9px] font-bold text-white hover:bg-white/40">
                               Change
-                              <input type="file" className="hidden" accept="image/*" onChange={handleAnswerImageUpload(qi, ai)} />
+                              <input type="file" className="sr-only" accept="image/*" onChange={handleAnswerImageUpload(qi, ai)} />
                             </label>
-                            <button type="button" onClick={(e) => { e.stopPropagation(); updateAnswerImage(qi, ai, null) }} className="rounded bg-red-500/80 px-2 py-0.5 text-[9px] font-bold text-white hover:bg-red-600">Remove</button>
+                            <button type="button" onClick={(e) => { e.stopPropagation(); updateAnswerImage(qi, ai, null) }} className="btn-chunky rounded bg-red-500/80 px-2 py-0.5 text-[9px] font-bold text-white hover:bg-red-600">Remove</button>
                           </div>
                         </>
                       ) : (
@@ -747,7 +757,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                             <circle cx="8.5" cy="8.5" r="1.5"/>
                             <polyline points="21 15 16 10 5 21"/>
                           </svg>
-                          <input type="file" className="hidden" accept="image/*" onChange={handleAnswerImageUpload(qi, ai)} />
+                          <input type="file" className="sr-only" accept="image/*" onChange={handleAnswerImageUpload(qi, ai)} />
                         </label>
                       )}
                     </div>
@@ -756,16 +766,17 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                       {q.multipleAnswers ? (
                         <input
                           type="checkbox"
+                          aria-label={`Mark answer ${ANSWER_LABELS[ai]} correct`}
                           checked={Array.isArray(q.solution) && q.solution.includes(ai)}
                           onChange={() => {
                             const sols: number[] = Array.isArray(q.solution) ? q.solution : [q.solution]
                             const next = sols.includes(ai) ? sols.filter(s => s !== ai) : [...sols, ai]
                             updateQuestion(qi, "solution", next)
                           }}
-                          className="h-4 w-4 cursor-pointer accent-green-400 shrink-0"
+                          className="h-5 w-5 cursor-pointer accent-accent shrink-0"
                         />
                       ) : (
-                        <input type="radio" name={`sol-${qi}`} checked={q.solution === ai} onChange={() => updateQuestion(qi, "solution", ai)} className="h-4 w-4 cursor-pointer accent-green-400 shrink-0" />
+                        <input type="radio" aria-label={`Mark answer ${ANSWER_LABELS[ai]} correct`} name={`sol-${qi}`} checked={q.solution === ai} onChange={() => updateQuestion(qi, "solution", ai)} className="h-5 w-5 cursor-pointer accent-accent shrink-0" />
                       )}
                       {q.answerImages?.[ai] ? (
                         <span className="flex-1 text-sm font-semibold text-white/50 italic min-w-0 truncate">
@@ -773,7 +784,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                         </span>
                       ) : (
                         <AutoTextarea
-                          className="flex-1 bg-transparent text-[15px] font-semibold leading-relaxed text-white placeholder:text-white/60 placeholder:font-medium focus:outline-none min-w-0 [text-shadow:0_1px_1px_rgba(0,0,0,0.12)]"
+                          className="input-chunky min-w-0 flex-1 border-white/35 bg-black/15 px-2.5 py-1.5 text-[15px] font-semibold leading-relaxed text-white placeholder:text-white/85"
+                          label={`Question ${qi + 1}, answer ${ANSWER_LABELS[ai]}`}
                           placeholder={`Answer ${ANSWER_LABELS[ai]}`}
                           value={a}
                           onChange={(v) => updateAnswer(qi, ai, v)}
@@ -788,10 +800,10 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
               {/* Time + Cooldown */}
               <div className="flex gap-4">
                 <label className="flex items-center gap-1 text-xs font-semibold text-gray-400">
-                  Time (sec) <input type="number" className="w-14 rounded-lg border-2 border-gray-200 p-1 text-center text-sm font-semibold text-gray-800 focus:border-primary outline-none" value={q.time} onChange={(e) => updateQuestion(qi, "time", Number(e.target.value))} />
+                  Time (sec) <input type="number" className="input-chunky min-h-10 w-18 p-1 text-center text-sm font-semibold tabular-nums" value={q.time} onChange={(e) => updateQuestion(qi, "time", Number(e.target.value))} />
                 </label>
                 <label className="flex items-center gap-1 text-xs font-semibold text-gray-400">
-                  Cooldown <input type="number" className="w-14 rounded-lg border-2 border-gray-200 p-1 text-center text-sm font-semibold text-gray-800 focus:border-primary outline-none" value={q.cooldown} onChange={(e) => updateQuestion(qi, "cooldown", Number(e.target.value))} />
+                  Cooldown <input type="number" className="input-chunky min-h-10 w-18 p-1 text-center text-sm font-semibold tabular-nums" value={q.cooldown} onChange={(e) => updateQuestion(qi, "cooldown", Number(e.target.value))} />
                 </label>
               </div>
             </div>
@@ -799,7 +811,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         </div>
 
         <button
-          className="rounded-xl border-2 border-dashed border-gray-300 bg-white p-3 text-sm font-semibold text-gray-400 hover:border-primary hover:text-primary transition-colors"
+          className="btn-chunky rounded-xl border-2 border-dashed border-gray-300 bg-white p-3 text-sm font-semibold text-gray-400 hover:border-primary hover:text-primary"
           onClick={addQuestion}
         >+ Add New Question</button>
         <div ref={questionsEndRef} />
@@ -821,13 +833,14 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
             <h3 className="text-base font-bold text-gray-800">Import Quiz</h3>
             <p className="text-sm text-gray-500">{importPreview.questions.length} questions found. Give it a title:</p>
             <input
-              className="w-full rounded-lg border-2 border-gray-200 bg-gray-50 p-2.5 text-sm font-semibold text-gray-800 focus:border-primary outline-none"
+              className="input-chunky min-h-10 w-full p-2.5 text-sm font-semibold"
               value={importSubjectOverride}
               onChange={(e) => setImportSubjectOverride(e.target.value)}
-              placeholder="Quiz title"
+              aria-label="Imported quiz title"
+              placeholder="Name your imported quiz"
             />
             <div className="flex gap-2 justify-end">
-              <button onClick={() => setImportPreview(null)} className="rounded-lg px-4 py-2 text-sm font-semibold text-gray-400 hover:text-gray-600">Cancel</button>
+              <button onClick={() => setImportPreview(null)} className="btn-chunky bg-[#edf4f8] px-4 py-2 text-sm font-semibold text-navy">Cancel</button>
               <Button onClick={confirmQuizImport} variant="accent">Import & Edit</Button>
             </div>
           </div>
@@ -837,22 +850,22 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
       <div className="flex-1 overflow-auto min-h-0 px-5 pt-4 pb-2">
       {/* Controls */}
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[14px] border border-[#dfe7ee] bg-white p-3.5">
-        <input type="text" className="flex-1 min-w-[140px] rounded-lg border-2 border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-800 placeholder:text-gray-400 outline-none focus:border-primary" placeholder="Search quizzes..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-        <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} className="rounded-lg border-2 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 outline-none">
+        <input type="text" className="input-chunky min-h-10 min-w-[190px] flex-1 px-4 py-2 text-sm font-semibold" aria-label="Search quizzes" placeholder="Find a quiz or author…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+        <select aria-label="Filter by last played" value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} className="input-chunky min-h-10 px-3 py-2 text-xs font-semibold">
           <option value="all">All time</option>
           <option value="today">Today</option>
           <option value="week">This week</option>
           <option value="month">This month</option>
           <option value="never">Never played</option>
         </select>
-        <select value={gamesFilter} onChange={(e) => setGamesFilter(e.target.value)} className="rounded-lg border-2 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 outline-none">
+        <select aria-label="Filter by session count" value={gamesFilter} onChange={(e) => setGamesFilter(e.target.value)} className="input-chunky min-h-10 px-3 py-2 text-xs font-semibold">
           <option value="all">All sessions</option>
           <option value="0">0 sessions</option>
           <option value="1">1+ sessions</option>
           <option value="5">5+ sessions</option>
           <option value="10">10+ sessions</option>
         </select>
-        <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="rounded-lg border-2 border-gray-200 bg-white px-3 py-2 text-xs font-medium text-gray-600 outline-none">
+        <select aria-label="Sort quizzes" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="input-chunky min-h-10 px-3 py-2 text-xs font-semibold">
           <option value="recent">Sort: Most recent</option>
           <option value="players">Sort: Most played</option>
           <option value="questions">Sort: Most questions</option>
