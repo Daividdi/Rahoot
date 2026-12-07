@@ -16,7 +16,6 @@ import { useEvent, useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import { useQuestionStore } from "@rahoot/web/stores/question"
 import { useParams, useRouter } from "next/navigation"
-import { useEffect } from "react"
 import toast from "react-hot-toast"
 
 const PLAYER_STATES = new Set([
@@ -67,36 +66,6 @@ const Game = () => {
     setQuestionStates(null)
     toast.error(message)
   })
-
-  // No screen yet (a lost message, a slow server): ask again with a growing
-  // pause instead of leaving the player on an empty page.
-  useEffect(() => {
-    if (!socket || !gameIdParam || status) return undefined
-    let delay = 1500
-    let timer: ReturnType<typeof setTimeout>
-    const retry = () => {
-      if (socket.connected) socket.emit("player:reconnect", { gameId: gameIdParam })
-      delay = Math.min(delay * 2, 10000)
-      timer = setTimeout(retry, delay)
-    }
-    timer = setTimeout(retry, delay)
-    return () => clearTimeout(timer)
-  }, [socket, gameIdParam, status])
-
-  // Back used to drop players out of a running game. Now it asks first.
-  useEffect(() => {
-    if (!gameIdParam) return undefined
-    window.history.pushState({ rahootGame: gameIdParam }, "")
-    const onPop = () => {
-      if (window.confirm("Leave the game? You can come back with the same PIN while it runs.")) {
-        router.replace("/")
-      } else {
-        window.history.pushState({ rahootGame: gameIdParam }, "")
-      }
-    }
-    window.addEventListener("popstate", onPop)
-    return () => window.removeEventListener("popstate", onPop)
-  }, [gameIdParam, router])
 
   if (!gameIdParam) {
     return null
