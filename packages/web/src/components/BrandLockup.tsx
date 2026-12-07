@@ -8,7 +8,7 @@ type Props = {
 }
 
 const SIZES = {
-  xs: { logoHeight: 18, wordmarkSize: 14 },
+  xs: { logoHeight: 16, wordmarkSize: 13 },
   sm: { logoHeight: 24, wordmarkSize: 18 },
   md: { logoHeight: 28, wordmarkSize: 22 },
   lg: { logoHeight: 36, wordmarkSize: 28 },
@@ -19,7 +19,7 @@ export default function BrandLockup({ size = "md", tone = "light", className }: 
   const dark = tone === "dark"
 
   return (
-    <div className={clsx("inline-flex shrink-0 items-center gap-3", className)}>
+    <div className={clsx("inline-flex shrink-0 items-center", size === "xs" ? "gap-2" : "gap-3", className)}>
       <Image
         src="/angeltreat-logo.png"
         alt="Angel TREAT"
