@@ -151,17 +151,20 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  size = "md",
 }: {
   label: string
   options: readonly { id: T; label: string }[]
   value: T
   onChange: (value: T) => void
+  /** "sm" for page-header view tabs, which sit under the title and must not outweigh it. */
+  size?: "sm" | "md"
 }) {
   const id = useId()
   const reducedMotion = useReducedMotion()
   return (
     <LayoutGroup id={id}>
-      <div className={styles.segmented} role="group" aria-label={label}>
+      <div className={styles.segmented} data-size={size} role="group" aria-label={label}>
         {options.map(option => (
           <button
             type="button"

@@ -135,7 +135,7 @@ function niceMax(value: number) {
 }
 
 type Segment = { value: number; color: string; top: string; label: string }
-type Column = { key: string; label: string; aria: string; segments: Segment[]; pill?: string; line?: number | null; tooltip: ReactNode }
+type Column = { key: string; label: string; aria: string; segments: Segment[]; pill?: string; line?: number | null; sub?: ReactNode; tooltip: ReactNode }
 
 function ColumnPlot({ columns, lineColor, lineLabel, height = 240 }: {
   columns: Column[]; lineColor: string; lineLabel: string; height?: number
@@ -147,14 +147,16 @@ function ColumnPlot({ columns, lineColor, lineLabel, height = 240 }: {
   const ticks = [0, .25, .5, .75, 1].map(f => Math.round(max * f * 10) / 10)
   const linePoints = columns.flatMap((c, i) => typeof c.line === "number" ? [{ i, v: c.line }] : [])
   const xPct = (i: number) => ((i + .5) / columns.length) * 100
+  // Room under the plot for the column label, plus a second row when columns carry a sub value.
+  const labelArea = columns.some(c => c.sub != null) ? 60 : 28
 
   return (
     <div className="relative flex gap-3 pt-7">
-      <div className="flex w-8 shrink-0 flex-col-reverse justify-between pb-7 text-right text-xs font-semibold text-[#8aa0b0] tabular-nums" style={{ height }}>
+      <div className="flex w-8 shrink-0 flex-col-reverse justify-between text-right text-xs font-semibold text-[#8aa0b0] tabular-nums" style={{ height, paddingBottom: labelArea }}>
         {ticks.map(t => <span key={t} className="-translate-y-1/2 leading-none">{t}</span>)}
       </div>
       <div className="relative min-w-0 flex-1">
-        <div className="absolute inset-x-0 top-0" style={{ height: height - 28 }} aria-hidden="true">
+        <div className="absolute inset-x-0 top-0" style={{ height: height - labelArea }} aria-hidden="true">
           {ticks.map((t, i) => (
             <div key={t} className="absolute inset-x-0 border-t" style={{ bottom: `${(i / (ticks.length - 1)) * 100}%`, borderColor: CHART.grid, borderStyle: i === 0 ? "solid" : "dashed" }} />
           ))}
@@ -184,12 +186,13 @@ function ColumnPlot({ columns, lineColor, lineLabel, height = 240 }: {
                   )}
                 </div>
                 <span className="mt-2 h-5 truncate text-xs font-semibold text-[#5d7182]">{c.label}</span>
+                {c.sub != null && <span className="mt-1.5 flex h-6 items-center">{c.sub}</span>}
               </div>
             )
           })}
         </div>
         {linePoints.length > 0 && (
-          <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: height - 28 }} aria-hidden="true">
+          <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: height - labelArea }} aria-hidden="true">
             {linePoints.length > 1 && (
               <svg className="absolute inset-0 size-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
                 <polyline fill="none" stroke={lineColor} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
@@ -290,7 +293,7 @@ export function ActivityAccuracyChart({
           </div>
           <div className="rounded-2xl border border-[#e6edf3] p-5">
             <p className="text-sm font-extrabold text-[#0c2233]">{single.label}: only one period so far</p>
-            <p className="mt-1 mb-4 text-[13px] font-medium text-[#5d7182]">The trend line appears once a second {subtitle.startsWith("Weekly") ? "week" : subtitle.startsWith("Daily") ? "day" : "month"} has answers.</p>
+            <p className="mt-1 mb-4 text-[13px] font-medium text-[#5d7182]">The trend line appears once a second {/weekday|daily/i.test(subtitle) ? "day" : /weekly/i.test(subtitle) ? "week" : "month"} has answers.</p>
             <SplitBar correct={single.correct} wrong={single.wrong} />
           </div>
         </div>
@@ -336,13 +339,16 @@ export function EngagementChart({ weeks }: { weeks: EngagementWeek[] }) {
       <ColumnPlot
         lineColor={CHART.retention}
         lineLabel="Weekly engagement"
-        height={220}
+        height={250}
         columns={weeks.map(week => ({
           key: week.week,
           label: `W${(week.week || "").split("-W")[1] || week.week}`,
           aria: `${week.week}: ${week.active} active players${typeof week.retention === "number" ? `, ${week.retention}% came back` : ""}`,
           pill: week.active > 0 ? week.active.toLocaleString() : undefined,
-          line: typeof week.retention === "number" ? week.retention : null,
+          sub: typeof week.retention === "number"
+            ? <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold tabular-nums"
+                style={{ background: "#22b07d1f", color: "#138a5e" }}>🔥 {week.retention}%</span>
+            : <span className="text-xs font-semibold text-[#9fb1bf]">first week</span>,
           segments: [{ value: week.active, color: CHART.brand, top: CHART.brandTop, label: "active" }],
           tooltip: <>
             {week.active.toLocaleString()} active {week.active === 1 ? "player" : "players"}<br />

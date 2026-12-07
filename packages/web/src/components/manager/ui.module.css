@@ -110,6 +110,16 @@
   font-weight: 850;
 }
 
+.segmented[data-size="sm"] {
+  padding: 2px;
+}
+
+.segmented[data-size="sm"] .segment {
+  min-height: 28px;
+  padding: 3px 13px;
+  font-size: 13px;
+}
+
 .segmentThumb {
   position: absolute;
   z-index: -1;

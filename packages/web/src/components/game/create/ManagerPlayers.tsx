@@ -396,7 +396,7 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
                   {i + 1}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-medium text-gray-800 truncate leading-tight">{q.subject}</p>
+                  <p className="text-[14px] font-bold text-[#0c2233] truncate leading-tight">{q.subject}</p>
                   <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] text-gray-400">
                       {q.date?.split(",")[0]?.trim() || "—"}
@@ -408,10 +408,10 @@ const ManagerPlayers = ({ quizzList, regionFilter = "all" }: Props) => {
                   <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                     <RankBadge rank={q.rank} total={q.totalPlayers} />
                     <ProgressPill value={q.accuracy} />
-                    <span className="text-[11px] font-semibold text-gray-600">
+                    <span className="text-[13px] font-black text-[#0c2233] tabular-nums">
                       {q.points.toLocaleString()} pts
                     </span>
-                    <span className="text-[10px] text-gray-400">
+                    <span className="text-xs font-semibold text-[#5d7182] tabular-nums">
                       {q.correct}/{q.total} correct
                     </span>
                   </div>

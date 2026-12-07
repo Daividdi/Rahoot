@@ -904,7 +904,6 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   }, [soloReport])
 
   const maxCC = Math.max(...categories.map(c => c.count), 1)
-  const maxGQ = Math.max(...Object.values(groupStats).map(g => g.q), 1)
   const rc = ["bg-amber-400", "bg-gray-400", "bg-amber-700", "bg-gray-300", "bg-gray-300"]
 
   const [participationDate, setParticipationDate] = useState<string>("")
@@ -1071,7 +1070,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         <header className="shrink-0 border-b border-[#dfe7ee] bg-white px-6 pt-4 pb-3">
           <div className="flex items-center gap-4">
             <div className="min-w-0">
-              <p className={clsx(styles.greeting, "truncate")}>{greeting} <span aria-hidden="true">👋</span></p>
+              <p className={clsx(styles.greeting, "truncate")}>{greeting} <NotoEmoji emoji="👋" size={18} className="inline-block align-[-3px]" /></p>
               <h1 className="text-[32px] leading-none font-black tracking-tight text-[#0c2233]">{currentArea.label}</h1>
             </div>
             <div className="relative ml-auto w-[min(34vw,460px)]">
@@ -1118,7 +1117,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
             </button>
           </div>
           <div className="mt-3">
-            <SegmentedControl label={`${currentArea.label} views`} options={currentArea.views} value={activeView} onChange={setActiveView} />
+            <SegmentedControl label={`${currentArea.label} views`} options={currentArea.views} value={activeView} onChange={setActiveView} size="sm" />
           </div>
         </header>
 
@@ -1378,37 +1377,36 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
             <div className="card-pop rounded-[20px] bg-white p-6">
               <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                 <h3 className="flex items-center gap-2 text-base font-extrabold text-[#0c2233]"><NotoEmoji emoji="🤔" size={22} /> Hardest questions</h3>
-                <div className="flex items-center gap-2">
-                  <div className="flex rounded-lg overflow-hidden border border-gray-200">
-                    {([[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]] as const).map(([d, label], i) => (
-                      <button key={d} onClick={() => setDiffDays(d)}
-                        className={clsx("btn-chunky min-h-7 px-2.5 text-xs font-bold", i > 0 ? "border-l border-gray-200" : "",
-                          diffDays === d ? "bg-[#005f8a] text-white" : "bg-white text-gray-500 hover:bg-gray-50")}>{label}</button>
-                    ))}
-                  </div>
-                  <button onClick={() => setActiveView("question_bank")} className="text-[10px] font-semibold text-primary hover:text-primary/70 transition-colors">Question bank →</button>
+                <div className="flex items-center gap-3">
+                  <SegmentedControl size="sm" label="Hardest questions period" value={String(diffDays)}
+                    onChange={(v) => setDiffDays(Number(v) as typeof diffDays)}
+                    options={([[7, "7 days"], [30, "30 days"], [90, "90 days"], [0, "All time"]] as const).map(([d, label]) => ({ id: String(d), label }))} />
+                  <button onClick={() => setActiveView("question_bank")} className="rounded-full px-3 py-1.5 text-[13px] font-bold text-[#005f8a] transition-colors hover:bg-[#e6f5fc]">Question bank →</button>
                 </div>
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex flex-col gap-2.5">
                 {(diffLoading || diffQuestions === null) && (
                   <div className="flex flex-col items-center justify-center py-6 gap-2">
                     <div className="w-5 h-5 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-                    <p className="text-xs text-gray-400">Loading question data…</p>
+                    <p className="text-[13px] text-[#5d7182]">Loading question data…</p>
                   </div>
                 )}
                 {!diffLoading && diffQuestions && diffQuestions.slice(0, 5).map((q, i) => {
-                  const color = q.errorRate >= 70 ? "#ef4444" : q.errorRate >= 50 ? "#f59e0b" : "#009edf"
+                  const [ink, bg, bar] = q.errorRate >= 70 ? ["#b4233f", "#fde1e6", "#e21b3c"] : q.errorRate >= 50 ? ["#8a5a00", "#fff0c2", "#f0a500"] : ["#005f8a", "#e1f3fb", "#009edf"]
+                  const when = (() => { try { return q.lastAnswered ? new Date(q.lastAnswered).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "" } catch { return "" } })()
                   return (
-                    <div key={i} className="rounded-lg border border-gray-100 px-3 py-2.5">
-                      <div className="flex items-center gap-3 mb-1.5">
-                        <AccRing v={100 - q.errorRate} size={40}/>
-                        <span className="flex-1 min-w-0 text-sm text-gray-700 leading-snug line-clamp-2">{q.questionTitle}</span>
-                        {q.lastAnswered && <span className="shrink-0 text-[10px] text-gray-400 tabular-nums">{(() => { try { return new Date(q.lastAnswered).toLocaleDateString("en-US", { month: "short", day: "numeric" }) } catch { return "" } })()}</span>}
+                    <div key={i} className="flex items-center gap-4 rounded-2xl bg-[#f5f8fb] px-4 py-3.5 transition-colors hover:bg-[#eaf4fa]">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-xl text-[15px] font-black tabular-nums" style={{ background: bg, color: ink }}>{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 text-[15px] leading-snug font-bold text-[#0c2233]">{q.questionTitle}</p>
+                        <div className="mt-2 flex items-center gap-3">
+                          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-white shadow-[inset_0_0_0_1px_#dfe7ee]">
+                            <div className="h-full rounded-full" style={{ width: `${Math.max(q.errorRate, 3)}%`, background: `linear-gradient(90deg, ${bar}cc, ${bar})` }} />
+                          </div>
+                          <span className="shrink-0 text-xs font-semibold text-[#5d7182] tabular-nums">{q.timesAnswered} answers{when ? ` · ${when}` : ""}</span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1.5 rounded-full bg-gray-100 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${q.errorRate}%`, background: color }}/></div>
-                        <span className="text-[10px] font-bold tabular-nums" style={{ color }}>{q.errorRate}% error · {q.timesAnswered}×</span>
-                      </div>
+                      <span className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-black tabular-nums" style={{ background: bg, color: ink }}>{q.errorRate}% wrong</span>
                     </div>
                   )
                 })}
@@ -1672,13 +1670,14 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       <TH cls="w-8 text-center">#</TH><TH cls="flex-1">Player</TH><TH cls="w-24 text-center">Sessions</TH><TH cls="w-20 text-center">Avg pts</TH><TH cls="w-36 text-right">Accuracy</TH>
                     </DataTableHeader>
                     {dayParticipation.map((p, i) => (
-                      <DataTableRow key={i} className="flex items-center gap-3 px-3 py-2">
+                      <DataTableRow key={i} className="flex items-center gap-3 px-3 py-2.5">
                         <div className="w-8 shrink-0 text-center">
-                          {i < 3 ? <span className="text-base">{["🥇","🥈","🥉"][i]}</span> : <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-500">{i+1}</span>}
+                          {i < 3 ? <NotoEmoji emoji={["🥇","🥈","🥉"][i]} size={24} /> : <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#eef3f7] text-xs font-black text-[#5d7182] tabular-nums">{i+1}</span>}
                         </div>
+                        <InitialsAvatar name={p.name} />
                         <div className="flex-1 min-w-0">
-                          <div className="text-[13px] font-medium text-gray-700 truncate">{p.name}</div>
-                          {p.quizzes.length > 0 && <div className="text-xs text-gray-400 truncate mt-0.5">{p.quizzes.slice(0,2).join(" · ")}{p.quizzes.length > 2 ? ` +${p.quizzes.length-2}` : ""}</div>}
+                          <div className="text-[14px] font-bold text-[#0c2233] truncate">{p.name}</div>
+                          {p.quizzes.length > 0 && <div className="text-xs text-[#5d7182] truncate mt-0.5">{p.quizzes.slice(0,2).join(" · ")}{p.quizzes.length > 2 ? ` +${p.quizzes.length-2}` : ""}</div>}
                         </div>
                         <div className="w-24 shrink-0 flex justify-center">
                           <span className={clsx("inline-flex items-center justify-center rounded-full px-3 py-0.5 text-sm font-bold",
@@ -1686,8 +1685,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                             {p.count}×
                           </span>
                         </div>
-                        <div className="w-20 shrink-0 text-center text-sm font-bold text-gray-700">{p.avgPts}</div>
-                        <div className="w-36 shrink-0 flex justify-end"><AccBar v={p.acc}/></div>
+                        <div className="w-20 shrink-0 text-center text-[15px] font-black text-[#0c2233] tabular-nums">{p.avgPts}</div>
+                        <div className="w-36 shrink-0 flex justify-end"><ProgressPill value={p.acc} /></div>
                       </DataTableRow>
                     ))}
                   </DataTable>
@@ -2358,11 +2357,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                               {q.errorRate == null ? (
                                 <span className="w-24 shrink-0 text-right text-xs text-gray-300">Not played</span>
                               ) : (
-                              <div className="w-24 shrink-0 flex items-center justify-end gap-1.5">
-                                <div className="w-12 h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                                  <div className="h-full rounded-full" style={{ width: `${q.errorRate}%`, background: color }} />
-                                </div>
-                                <span className="text-xs font-bold w-8 text-right tabular-nums" style={{ color }}>{q.errorRate}%</span>
+                              <div className="w-24 shrink-0 flex items-center justify-end">
+                                <span className="rounded-full px-2.5 py-1 text-xs font-black tabular-nums" style={{ color, background: `${color}1f` }}>{q.errorRate}% wrong</span>
                               </div>
                               )}
                             </div>
