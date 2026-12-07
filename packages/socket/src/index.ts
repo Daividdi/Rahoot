@@ -1475,6 +1475,99 @@ io.on("connection", (socket) => {
     }
   })
 
+  // ── Other regions' quizzes ───────────────────────────────────────────────
+  // A timer on the BR server copies each region's quiz files into
+  // config/remote/<REGION>/quizz (read-only here). They are never in the live or solo
+  // lists: a manager previews them and copies one into the local library first.
+  const remoteRoot = () => {
+    const fs = require("fs"); const path = require("path")
+    const base = [path.join(process.cwd(), "../../config"), "/rahoot/config", "/app/config", path.join(process.cwd(), "config")]
+      .find((p: string) => fs.existsSync(path.join(p, "quizz"))) || "/app/config"
+    return path.join(base, "remote")
+  }
+  const remoteFile = (region: any, id: any): string | null => {
+    const path = require("path")
+    const r = String(region || "")
+    const f = String(id || "")
+    if (!/^[A-Z]{2}$/.test(r) || !/^[\w.\- ]+\.json$/.test(f) || f.includes("..")) return null
+    return path.join(remoteRoot(), r, "quizz", f)
+  }
+
+  socket.on("manager:getRemoteQuizzes", (args: any, callback?: any) => {
+    if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
+    try {
+      const fs = require("fs"); const path = require("path")
+      const root = remoteRoot()
+      const regions = fs.existsSync(root) ? fs.readdirSync(root).filter((r: string) => /^[A-Z]{2}$/.test(r)) : []
+      const quizzes: any[] = []
+      const synced: Record<string, string | null> = {}
+      for (const region of regions) {
+        const dir = path.join(root, region, "quizz")
+        try { synced[region] = fs.readFileSync(path.join(root, region, "SYNCED_AT"), "utf-8").trim() } catch { synced[region] = null }
+        if (!fs.existsSync(dir)) continue
+        for (const f of fs.readdirSync(dir).filter((x: string) => x.endsWith(".json"))) {
+          try {
+            const q = JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8"))
+            const qs = Array.isArray(q.questions) ? q.questions : []
+            quizzes.push({
+              sourceRegion: region, id: f, subject: q.subject || f, createdBy: q.createdBy || "", region: q.region || "",
+              category: q.category || "", createdAt: q.createdAt || "", lastPlayedAt: q.lastPlayedAt || "",
+              questionCount: qs.length, mediaCount: qs.filter((x: any) => x.image || x.video || x.audio).length,
+            })
+          } catch {}
+        }
+      }
+      callback({ ok: true, quizzes, synced })
+    } catch (err: any) { callback({ ok: false, error: String(err) }) }
+  })
+
+  socket.on("manager:getRemoteQuiz", (args: any, callback?: any) => {
+    if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
+    try {
+      const fs = require("fs")
+      const file = remoteFile(args?.region, args?.id)
+      if (!file || !fs.existsSync(file)) { callback({ ok: false, error: "Quiz not found" }); return }
+      const q = JSON.parse(fs.readFileSync(file, "utf-8"))
+      callback({ ok: true, quiz: { subject: q.subject, createdBy: q.createdBy, region: q.region, questions: q.questions || [] } })
+    } catch (err: any) { callback({ ok: false, error: String(err) }) }
+  })
+
+  socket.on("manager:copyRemoteQuiz", (args: any, callback?: any) => {
+    if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
+    const author = String(args?.author || "").trim()
+    if (!author) { callback({ ok: false, error: "Please enter your name." }); return }
+    try {
+      const fs = require("fs"); const path = require("path")
+      const file = remoteFile(args?.region, args?.id)
+      if (!file || !fs.existsSync(file)) { callback({ ok: false, error: "Quiz not found" }); return }
+      const src = JSON.parse(fs.readFileSync(file, "utf-8"))
+      const dir = findQuizDir()
+      const slug = String(src.subject || "quiz").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "quiz"
+      const id = `copy-${String(args.region).toLowerCase()}-${slug}-${Date.now()}.json`
+      const now = new Date()
+      const copy = {
+        id,
+        subject: String(src.subject || "Copied quiz"),
+        createdBy: author,
+        region: canonicalRegion(args?.targetRegion) || src.region || "Global (All teams)",
+        category: src.category || undefined,
+        group: src.group || undefined,
+        createdAt: now.toLocaleDateString("en-GB") + ", " + now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
+        lastPlayedAt: "",
+        copiedFrom: `${args.region}/${src.subject || args.id}`,
+        note: `copied from ${args.region}/${src.subject || args.id}`,
+        questions: (src.questions || []).map((q: any) => ({ ...q })),
+        lastSessionStats: [],
+      }
+      fs.writeFileSync(path.join(dir, id), JSON.stringify(copy, null, 2))
+      questionBankCache.clear()
+      callback({ ok: true, quizId: id, quiz: copy })
+    } catch (err: any) { callback({ ok: false, error: String(err) }) }
+  })
+
   // One bank question in full (with its image), for the preview.
   socket.on("manager:getBankQuestion", (args: any, callback?: any) => {
     if (typeof callback !== "function") return

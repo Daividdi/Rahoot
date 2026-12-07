@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy Rahoot quiz files between BR and MY (read-only "Other regions")
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rahoot-region-sync.sh
+StandardOutput=append:/var/log/rahoot-region-sync.log
+StandardError=append:/var/log/rahoot-region-sync.log

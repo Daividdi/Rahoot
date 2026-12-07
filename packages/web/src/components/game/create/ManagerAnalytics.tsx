@@ -11,6 +11,7 @@ import toast from "react-hot-toast"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import SelectQuizz from "@rahoot/web/components/game/create/SelectQuizz"
 import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
+import OtherRegions from "@rahoot/web/components/manager/OtherRegions"
 import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
 import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
 import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
@@ -20,7 +21,7 @@ import { APP_VERSION } from "@rahoot/web/version"
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
 type RFilter = "all" | "BR" | "MY" | "CN"
 type PFilter = "all" | "month" | "week"
-type NavView = "overview" | "players" | "leaderboard" | "participation" | "activity" | "quizzes" | "team" | "solo" | "combined" | "team_games" | "question_bank"
+type NavView = "overview" | "players" | "leaderboard" | "participation" | "activity" | "quizzes" | "team" | "solo" | "combined" | "team_games" | "question_bank" | "other_regions"
 
 const EXCLUDED_PLAYERS = ["test user"]
 const isExcluded = (name: string) => {
@@ -1001,7 +1002,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     { id: "results", label: "Results", emoji: "🏆", icon: ico(<><path d="M18 20V10M12 20V4M6 20v-6"/></>),
       views: [{ id: "team_games", label: "Live games" }, { id: "solo", label: "Solo games" }] },
     { id: "quizzes", label: "Quizzes", emoji: "💡", icon: ico(<><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></>),
-      views: [{ id: "quizzes", label: "Library" }, { id: "question_bank", label: "Question bank" }] },
+      views: [{ id: "quizzes", label: "Library" }, { id: "question_bank", label: "Question bank" }, { id: "other_regions", label: "Other regions" }] },
   ]
   const currentArea = AREAS.find(a => a.views.some(v => v.id === activeView)) || AREAS[0]
   const gq = globalSearch.trim().toLowerCase()
@@ -1228,6 +1229,10 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         {activeView === "quizzes" ? (
           <div className="flex-1 overflow-hidden">
             <SelectQuizz key={librarySearch} initialSearch={librarySearch} quizzList={localList} onSelect={onSelect || (() => {})} onListChange={handleListChange} regionFilter={rFilter} />
+          </div>
+        ) : activeView === "other_regions" ? (
+          <div className="flex-1 overflow-auto p-5">
+            <OtherRegions onCopied={(quiz) => handleListChange([quiz, ...localListRef.current.filter((q: any) => q.id !== quiz.id)])} />
           </div>
         ) : activeView === "team" ? (
           <div className="flex-1 overflow-auto p-5">
