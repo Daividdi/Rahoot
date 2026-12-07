@@ -267,7 +267,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankSaving, setBankSaving] = useState(false)
   const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
-  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[] }
+  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[]; key?: string; answers?: string[]; correct?: number[]; hasImage?: boolean; hasVideo?: boolean; hasAudio?: boolean; versions?: number }
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[] | null>(null)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankSearch, setBankSearch] = useState("")
@@ -276,6 +276,16 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankLimit, setBankLimit] = useState(300)
   const [bankRegion, setBankRegion] = useState("")
   const bankReq = useRef(0)
+  // Bank questions are picked by content key; the text alone repeats across versions.
+  const bkey = (q: BankQuestion) => q.key || q.questionTitle
+  const [bankPreview, setBankPreview] = useState<{ q: BankQuestion; full?: any; error?: string } | null>(null)
+  const openBankPreview = (q: BankQuestion) => {
+    setBankPreview({ q })
+    if (!socket || !q.key) return
+    ;(socket as any).timeout(20000).emit("manager:getBankQuestion", { key: q.key, token: managerToken() }, (err: any, data: any) => {
+      setBankPreview(prev => prev && prev.q === q ? { q, full: !err && data?.ok ? data.question : undefined, error: err ? "The server took too long to answer." : data?.ok ? undefined : (data?.error || "Could not load the question.") } : prev)
+    })
+  }
   const managerToken = () => { try { return sessionStorage.getItem("manager_auth_token") || "" } catch { return "" } }
   const fetchBankQuestions = (days?: number) => {
     if (!socket) return
@@ -332,7 +342,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     ;(socket as any).timeout(15000).emit("manager:saveQuestionBank",
       { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: bankRegion || (rFilter !== "all" ? rFilter : ""), token: managerToken(),
         createdAt: new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date()),
-        questionTitles: Array.from(bankSelected) },
+        questionKeys: Array.from(bankSelected).filter(k => /^[0-9a-f]{16}$/.test(k)),
+        questionTitles: (bankQuestions || []).filter(q => bankSelected.has(bkey(q))).map(q => q.questionTitle) },
       (err: any, data: any) => {
         setBankSaving(false)
         if (!err && data?.ok) {
@@ -2275,15 +2286,15 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 const inRegion = (q: BankQuestion) => rf === "all" || !q.regions?.length ||
                   q.regions.some(r => r.toLowerCase().includes("global") || r.toLowerCase().includes(rf))
                 const filtered_dq = bankQuestions.filter(q =>
-                  (bankShow !== "selected" || bankSelected.has(q.questionTitle)) &&
+                  (bankShow !== "selected" || bankSelected.has(bkey(q))) &&
                   (bankShow !== "played" || q.errorRate != null) &&
                   (bankShow !== "unplayed" || q.errorRate == null) &&
                   (bankMinError === 0 || (q.errorRate != null && q.errorRate >= bankMinError)) &&
                   inRegion(q) &&
-                  (!sq || q.questionTitle.toLowerCase().includes(sq) || q.quizzes.some(n => n.toLowerCase().includes(sq))))
+                  (!sq || q.questionTitle.toLowerCase().includes(sq) || q.quizzes.some(n => n.toLowerCase().includes(sq)) || (q.answers || []).some(a => a.toLowerCase().includes(sq))))
                 const shown = filtered_dq.slice(0, bankLimit)
-                const hiddenSelected = [...bankSelected].filter(t => !shown.some(q => q.questionTitle === t)).length
-                const allSelected = shown.length > 0 && shown.every(q => bankSelected.has(q.questionTitle))
+                const hiddenSelected = [...bankSelected].filter(t => !shown.some(q => bkey(q) === t)).length
+                const allSelected = shown.length > 0 && shown.every(q => bankSelected.has(bkey(q)))
                 return (
                   <div className="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
                     {/* Save bar */}
@@ -2326,8 +2337,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {/* Header */}
                     <div className="px-4 py-2.5 border-b border-gray-100 bg-gray-50/60 flex items-center gap-3">
                       <input type="checkbox" checked={allSelected} onChange={() => {
-                        if (allSelected) setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.delete(q.questionTitle)); return n })
-                        else setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.add(q.questionTitle)); return n })
+                        if (allSelected) setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.delete(bkey(q))); return n })
+                        else setBankSelected(prev => { const n = new Set(prev); shown.forEach(q => n.add(bkey(q))); return n })
                       }} className="w-4 h-4 rounded border-gray-300 accent-primary cursor-pointer" />
                       <span className="flex-1 text-[10px] font-bold uppercase tracking-widest text-gray-400">Question</span>
                       <span className="w-20 text-[10px] font-bold uppercase tracking-widest text-gray-400 text-center">Last seen</span>
@@ -2342,15 +2353,28 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       <div style={{ maxHeight: "600px", overflowY: "auto" }}>
                         {filtered_dq.length > shown.length && <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50/60">Showing {shown.length} of {filtered_dq.length} questions — search or use the filters to narrow it down, or scroll to the end for more.</div>}
                         {shown.map((q, i) => {
-                          const sel = bankSelected.has(q.questionTitle)
+                          const sel = bankSelected.has(bkey(q))
                           const er = q.errorRate ?? 0
                           const color = er >= 70 ? "#ef4444" : er >= 50 ? "#f59e0b" : er >= 30 ? "#009edf" : "#22c55e"
                           return (
-                            <div key={i} onClick={() => setBankSelected(prev => { const n = new Set(prev); sel ? n.delete(q.questionTitle) : n.add(q.questionTitle); return n })}
+                            <div key={bkey(q) + i} onClick={() => setBankSelected(prev => { const n = new Set(prev); sel ? n.delete(bkey(q)) : n.add(bkey(q)); return n })}
                               className={clsx("flex items-center gap-3 px-4 py-3 border-b border-gray-50 last:border-0 cursor-pointer transition-colors", sel ? "bg-primary/5" : "hover:bg-gray-50")}>
                               <input type="checkbox" checked={sel} readOnly className="w-4 h-4 rounded border-gray-300 accent-primary pointer-events-none shrink-0" />
-                              <span className="flex-1 min-w-0 text-sm text-gray-700 leading-snug">{q.questionTitle}
+                              <span className="flex-1 min-w-0 text-sm text-gray-700 leading-snug">
+                                <span className="flex items-start gap-2">
+                                  <span className="min-w-0">{q.questionTitle}</span>
+                                  {(q.hasImage || q.hasVideo || q.hasAudio) && <span className="shrink-0 rounded-full bg-[#e6f5fc] px-2 py-0.5 text-[10px] font-bold text-[#005f8a]">{q.hasVideo ? "🎬 video" : q.hasAudio ? "🔊 audio" : "🖼 image"}</span>}
+                                  {(q.versions || 1) > 1 && <span title="The same text is used with a different image or answers in other quizzes. Each version is listed on its own." className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{q.versions} versions</span>}
+                                </span>
+                                {q.answers && q.answers.length > 0 && (
+                                  <span className="mt-1 flex flex-wrap gap-1">
+                                    {q.answers.map((a, k) => (
+                                      <span key={k} className={clsx("max-w-[18rem] truncate rounded-md px-1.5 py-0.5 text-[11px]", (q.correct || []).includes(k) ? "bg-green-100 font-bold text-green-800" : "bg-gray-100 text-gray-500")}>{(q.correct || []).includes(k) ? "✓ " : ""}{a}</span>
+                                    ))}
+                                  </span>
+                                )}
                                 {q.quizzes.length > 0 && <span className="block text-[11px] text-gray-400 truncate">{q.quizzes.join(" · ")}</span>}</span>
+                              {q.key && <button type="button" onClick={e => { e.stopPropagation(); openBankPreview(q) }} className="btn-chunky shrink-0 bg-[#edf4f8] px-2.5 py-1 text-xs font-bold text-[#005f8a]">Preview</button>}
                               <span className="w-20 shrink-0 text-center text-xs tabular-nums text-gray-400">{q.lastAnswered ? (() => { try { return new Date(q.lastAnswered).toLocaleDateString("en-US", { month: "short", day: "numeric" }) } catch { return "—" } })() : "—"}</span>
                               <span className="w-20 shrink-0 text-center text-sm tabular-nums text-gray-500">{q.timesAnswered}×</span>
                               <span className="w-16 shrink-0 text-center text-sm tabular-nums text-gray-500">{q.timesWrong}×</span>
@@ -2374,6 +2398,44 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                   </div>
                 )
               })()}
+              {bankPreview && (
+                <div role="dialog" aria-modal="true" aria-label="Question preview" onClick={() => setBankPreview(null)}
+                  className="fixed inset-0 z-[200] flex items-center justify-center bg-[#0c2233]/50 p-6">
+                  <div onClick={e => e.stopPropagation()} className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+                    <div className="mb-3 flex items-start justify-between gap-4">
+                      <p className="text-lg font-extrabold text-[#0c2233]">{bankPreview.q.questionTitle}</p>
+                      <button onClick={() => setBankPreview(null)} aria-label="Close preview" className="btn-chunky bg-gray-100 px-2.5 py-1 text-sm font-bold">✕</button>
+                    </div>
+                    {bankPreview.error && <p className="text-sm text-red-600">{bankPreview.error}</p>}
+                    {!bankPreview.full && !bankPreview.error && <p className="py-6 text-center text-sm text-gray-400">Loading…</p>}
+                    {bankPreview.full?.image && (/^(data:image|https?:|\/)/.test(String(bankPreview.full.image))
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={bankPreview.full.image} alt="" className="mb-4 max-h-80 w-full rounded-xl object-contain bg-gray-50" /> : null)}
+                    {bankPreview.full?.video && <video src={bankPreview.full.video} controls className="mb-4 max-h-80 w-full rounded-xl" />}
+                    {bankPreview.full?.audio && <audio src={bankPreview.full.audio} controls className="mb-4 w-full" />}
+                    {bankPreview.full && (
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {(bankPreview.full.answers || []).map((a: string, k: number) => {
+                          const sol = Array.isArray(bankPreview.full.solution) ? bankPreview.full.solution : [bankPreview.full.solution]
+                          const img = Array.isArray(bankPreview.full.answerImages) ? bankPreview.full.answerImages[k] : null
+                          return (
+                            <div key={k} className={clsx("rounded-xl border-2 px-3 py-2 text-sm", sol.includes(k) ? "border-green-500 bg-green-50 font-bold text-green-900" : "border-gray-200 text-gray-700")}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              {img && <img src={img} alt="" className="mb-1 max-h-32 w-full rounded-lg object-contain" />}
+                              {sol.includes(k) ? "✓ " : ""}{a}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                    {bankPreview.full && <p className="mt-3 text-xs text-gray-400">{bankPreview.full.time ? `${bankPreview.full.time} s to answer · ` : ""}from {bankPreview.q.quizzes.join(" · ")}</p>}
+                    <div className="mt-4 flex justify-end gap-2">
+                      <button onClick={() => { const k = bkey(bankPreview.q); setBankSelected(prev => { const n = new Set(prev); n.has(k) ? n.delete(k) : n.add(k); return n }) }}
+                        className="btn-chunky bg-[#005f8a] px-4 py-2 text-sm font-bold text-white">{bankSelected.has(bkey(bankPreview.q)) ? "Remove from selection" : "Add to selection"}</button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

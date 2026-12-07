@@ -245,6 +245,48 @@ function isManagerSocket(socket: any, args: any): boolean {
   return false
 }
 
+// A bank question is identified by its content, not by its text alone: the same
+// wording is reused across quizzes with a different image, answers or right answer
+// ("Na imagem a seguir..."), and grouping by text hid those versions and built quizzes
+// from whichever file happened to be read first.
+function bankKey(q: any): string {
+  const answers: string[] = Array.isArray(q?.answers) ? q.answers.map((a: any) => String(a)) : []
+  const sol = Array.isArray(q?.solution) ? q.solution : typeof q?.solution === "number" ? [q.solution] : []
+  const correct = sol.filter((i: any) => Number.isInteger(i) && i >= 0 && i < answers.length).map((i: number) => answers[i]).sort()
+  const media = [q?.image, q?.video, q?.audio].map((m: any) => String(m || "")).join("|")
+  const answerImages = Array.isArray(q?.answerImages) ? q.answerImages.map((m: any) => String(m || "")).join("|") : ""
+  const raw = [String(q?.question || "").trim(), media, [...answers].sort().join("\u0001"), correct.join("\u0001"), answerImages].join("\u0002")
+  return require("crypto").createHash("sha1").update(raw).digest("hex").slice(0, 16)
+}
+
+// Every quiz file's questions, newest file first, grouped by content.
+function readBankQuestions(): Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[] }> {
+  const fs = require("fs")
+  const path = require("path")
+  const dir = [path.join(process.cwd(), "../../config/quizz"), "/rahoot/config/quizz", "/app/config/quizz", path.join(process.cwd(), "config/quizz")]
+    .find((p: string) => fs.existsSync(p)) || "/app/config/quizz"
+  const files = fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))
+    .map((f: string) => { try { return { f, t: fs.statSync(path.join(dir, f)).mtimeMs } } catch { return { f, t: 0 } } })
+    .sort((a: any, b: any) => b.t - a.t)
+  const out = new Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[] }>()
+  for (const { f } of files) {
+    try {
+      const quiz = JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8"))
+      for (const q of (quiz.questions || [])) {
+        if (!String(q?.question || "").trim()) continue
+        const key = bankKey(q)
+        const e = out.get(key) || { q, quiz, quizzes: [] as string[], regions: [] as string[] }
+        const name = String(quiz.subject || "").trim()
+        if (name && !e.quizzes.includes(name)) e.quizzes.push(name)
+        const reg = String(quiz.region || "").trim()
+        if (reg && !e.regions.includes(reg)) e.regions.push(reg)
+        out.set(key, e)
+      }
+    } catch {}
+  }
+  return out
+}
+
 // "MY", "malaysia", "Malaysia (MY)" -> the label the quiz editor stores.
 const QUIZ_REGIONS = ["Brazil (BR)", "Malaysia (MY)", "China (CN)", "Global (All teams)"]
 function canonicalRegion(value: any): string {
@@ -1400,28 +1442,25 @@ io.on("connection", (socket) => {
         } catch {}
       }
 
-      const dir = findQuizDir()
-      const bank: Record<string, any> = {}
-      for (const file of fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))) {
-        try {
-          const quiz = JSON.parse(fs.readFileSync(path.join(dir, file), "utf-8"))
-          for (const q of (quiz.questions || [])) {
-            const t = (q.question || "").trim()
-            if (!t) continue
-            const b = bank[t] || (bank[t] = { questionTitle: t, quizzes: [] as string[], regions: [] as string[] })
-            const name = (quiz.subject || "").trim()
-            if (name && !b.quizzes.includes(name)) b.quizzes.push(name)
-            const reg = (quiz.region || "").trim()
-            if (reg && !b.regions.includes(reg)) b.regions.push(reg)
-          }
-        } catch {}
-      }
-
-      const result = Object.values(bank).map((b: any) => {
-        const st = stats[b.questionTitle]
+      const entries = readBankQuestions()
+      const versions: Record<string, number> = {}
+      for (const e of entries.values()) { const t = String(e.q.question).trim(); versions[t] = (versions[t] || 0) + 1 }
+      const result = [...entries.entries()].map(([key, e]) => {
+        const t = String(e.q.question).trim()
+        const st = stats[t]
+        const answers: string[] = Array.isArray(e.q.answers) ? e.q.answers.map((x: any) => String(x)) : []
+        const sol = Array.isArray(e.q.solution) ? e.q.solution : typeof e.q.solution === "number" ? [e.q.solution] : []
         return {
-          ...b,
-          quizCount: b.quizzes.length,
+          key,
+          questionTitle: t,
+          answers,
+          correct: sol.filter((i: any) => Number.isInteger(i) && i < answers.length),
+          hasImage: !!e.q.image, hasVideo: !!e.q.video, hasAudio: !!e.q.audio,
+          versions: versions[t],
+          quizzes: e.quizzes,
+          regions: e.regions,
+          quizCount: e.quizzes.length,
+          // Play history is stored by question text, so versions that share a text share these numbers.
           timesAnswered: st ? st.n : 0,
           timesCorrect: st ? st.ok : 0,
           timesWrong: st ? st.n - st.ok : 0,
@@ -1436,6 +1475,17 @@ io.on("connection", (socket) => {
     }
   })
 
+  // One bank question in full (with its image), for the preview.
+  socket.on("manager:getBankQuestion", (args: any, callback?: any) => {
+    if (typeof callback !== "function") return
+    if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
+    try {
+      const e = readBankQuestions().get(String(args?.key || ""))
+      if (!e) { callback({ ok: false, error: "Question not found" }); return }
+      callback({ ok: true, question: e.q, quiz: { subject: e.quiz.subject, region: e.quiz.region } })
+    } catch (err: any) { callback({ ok: false, error: String(err) }) }
+  })
+
   // ── Save question bank ─────────────────────────────────────────────────────
   socket.on("manager:saveQuestionBank", (args: any, callback: any) => {
     if (typeof callback !== "function") return
@@ -1447,31 +1497,22 @@ io.on("connection", (socket) => {
       const fs = require("fs")
       const path = require("path")
       const dir = findQuizDir()
-      const quizFiles = fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))
-
-      const questionsByTitle: Record<string, any> = {}
-      const sourceOf: Record<string, any> = {}
-      for (const file of quizFiles) {
-        try {
-          const quiz = JSON.parse(fs.readFileSync(path.join(dir, file), "utf-8"))
-          for (const q of (quiz.questions || [])) {
-            const t = (q.question || "").trim()
-            if (t && !questionsByTitle[t]) { questionsByTitle[t] = { ...q }; sourceOf[t] = quiz }
-          }
-        } catch {}
-      }
+      // Pick by content key (current pages); older pages send question texts.
+      const entries = readBankQuestions()
+      const byTitle = new Map<string, { q: any; quiz: any }>()
+      for (const e of entries.values()) { const t = String(e.q.question).trim(); if (!byTitle.has(t)) byTitle.set(t, e) }
+      const picked: { q: any; quiz: any }[] = Array.isArray(args?.questionKeys) && args.questionKeys.length
+        ? args.questionKeys.map((k: any) => entries.get(String(k))).filter(Boolean) as any[]
+        : (questionTitles || []).map((t: any) => byTitle.get(String(t || "").trim())).filter(Boolean) as any[]
 
       const found: any[] = []
       // Inherit region/category/group from the source quizzes (most common value), so the
       // new quiz is not hidden by the region filter in My Quizzes.
       const tally: Record<string, Record<string, number>> = { region: {}, category: {}, group: {} }
-      for (const qt of (questionTitles || [])) {
-        const key = (qt || "").trim()
-        const q = questionsByTitle[key]
-        if (!q) continue
-        found.push(q)
+      for (const e of picked) {
+        found.push({ ...e.q })
         for (const f of ["region", "category", "group"]) {
-          const v = sourceOf[key]?.[f]
+          const v = e.quiz?.[f]
           if (v) tally[f][v] = (tally[f][v] || 0) + 1
         }
       }
