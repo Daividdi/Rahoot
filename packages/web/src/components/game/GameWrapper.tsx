@@ -83,7 +83,7 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
 
         {!isConnected && !statusName ? (
           <div className="flex h-full w-full flex-1 flex-col items-center justify-center gap-4">
-            <Loader />
+            <Loader tone={tv ? "dark" : "light"} />
             <h1 className={clsx("text-4xl font-bold", tv ? "text-white" : "text-[#0c2233]")}>Connecting...</h1>
           </div>
         ) : (

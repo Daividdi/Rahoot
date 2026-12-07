@@ -1,7 +1,6 @@
 "use client"
 
 import logo from "@rahoot/web/assets/logo.svg"
-import Loader from "@rahoot/web/components/Loader"
 import AuthLoader from "@rahoot/web/components/AuthLoader"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import Image from "next/image"
@@ -30,7 +29,7 @@ const AuthLayout = ({ children }: PropsWithChildren) => {
     if (!isConnected) {
       return (
         <section className="bg-gradient-angel min-h-dvh flex flex-col items-center justify-center">
-          <AuthLoader label="Connecting" />
+          <AuthLoader label="Connecting" tone="dark" />
         </section>
       )
     }
@@ -66,7 +65,7 @@ const AuthLayout = ({ children }: PropsWithChildren) => {
       <div className="desk-bg relative flex flex-1 flex-col">
         {(!splashDone || !isConnected) ? (
           <div className="flex flex-1 flex-col items-center justify-center">
-            <AuthLoader label={!isConnected ? "Connecting" : "Loading"} />
+            <AuthLoader label={!isConnected ? "Connecting" : "Loading"} tone="light" />
           </div>
         ) : (
           <div key="content" className="anim-fade-in-up flex flex-1 flex-col items-center justify-center px-6 py-8">
