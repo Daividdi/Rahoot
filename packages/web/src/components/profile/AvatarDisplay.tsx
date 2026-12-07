@@ -75,9 +75,10 @@ export default function AvatarDisplay({ is3d, vrmPath, avatarUrl, name }: Props)
           width: 150,
           height: 150,
           borderRadius: 30,
-          background: "linear-gradient(135deg, rgba(0,158,223,0.12), rgba(0,158,223,0.04))",
+          background: "linear-gradient(135deg, rgba(0,63,92,.78), rgba(0,63,92,.55))",
           fontSize: 68,
-          color: "rgba(0,158,223,0.35)",
+          color: "#fff",
+          outline: "1px solid rgba(255,255,255,.28)",
           boxShadow: "0 16px 40px rgba(0,0,0,0.06)",
         }}
       >
