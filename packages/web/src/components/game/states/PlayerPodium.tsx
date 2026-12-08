@@ -3,6 +3,7 @@
 import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
+import FitBox from "@rahoot/web/components/game/FitBox"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
 import PodiumConfetti from "@rahoot/web/components/game/PodiumConfetti"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
@@ -521,14 +522,15 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
           <motion.section
             initial={reducedMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.5 }}
             data-celebration={tier}
-            className="desk-bg absolute inset-0 z-[120] flex flex-col overflow-y-auto px-[4vw] pt-6 pb-28 text-[#0c2233]"
+            className="desk-bg absolute inset-0 z-[120] flex flex-col overflow-hidden px-[4vw] pt-6 pb-24 text-[#0c2233]"
           >
             {tier !== "none" && <PodiumConfetti tier={tier} />}
+            <FitBox>
             <header className="flex items-center justify-between">
               <BrandLockup />
               <span className="rounded-full bg-white px-4 py-1.5 text-sm font-bold shadow-[0_0_0_1px_#dfe7ee]">{subject} · final</span>
             </header>
-            <div className="mt-6 flex flex-1 items-stretch gap-[2.4vw]">
+            <div className="mt-6 flex min-h-0 flex-1 items-stretch gap-[2.4vw]">
               <div className="card-pop relative isolate flex flex-1 flex-col items-center justify-center overflow-hidden bg-white p-8 text-center">
                 {tier !== "none" && <CelebrationBurst size={1.5} />}
                 {place !== null && place <= 3 && (
@@ -552,12 +554,12 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                   </span>
                 </div>
               </div>
-              <div className="flex flex-[1.25] flex-col rounded-3xl bg-white p-7 shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
+              <div className="flex min-h-0 flex-[1.25] flex-col rounded-3xl bg-white p-7 shadow-[0_2px_0_#dfe7ee,0_24px_50px_-30px_rgba(12,34,51,.4)]">
                 <p className="mb-3 text-xl font-extrabold">Your answers</p>
                 {answers.length === 0 ? (
                   <p className="py-10 text-center text-[#5d7182]">{fullResults ? "No answers recorded." : "Loading your answers…"}</p>
                 ) : (
-                  <div className="flex-1 overflow-y-auto">
+                  <div className="flex-1">
                     <table className="w-full text-left text-base">
                       <tbody>
                         {answers.map((a, i) => (
@@ -583,6 +585,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 </div>
               </div>
             </div>
+            </FitBox>
           </motion.section>
         )
       })()}

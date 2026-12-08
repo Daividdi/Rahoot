@@ -1,6 +1,7 @@
 "use client"
 
 import { STATUS, Status } from "@rahoot/common/types/game/status"
+import FitBox from "@rahoot/web/components/game/FitBox"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
 import Loader from "@rahoot/web/components/Loader"
 import { Avatar, Kbd, Logo, Pill, ProgressDots, SurfaceProvider } from "@rahoot/web/components/game/ui"
@@ -67,13 +68,16 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
 
   const showHeader = !(tv && statusName && OWN_HEADER.has(statusName))
   const showNextBtn = next && statusName !== STATUS.SHOW_ROOM
+  // Every in-game screen fits the window; the lobby keeps scrolling (long player lists).
+  // The podium (FINISHED) lays itself out to the window on both screens.
+  const fit = Boolean(statusName) && statusName !== STATUS.SHOW_ROOM && statusName !== STATUS.FINISHED && !lobby
 
   return (
     <SurfaceProvider surface={tv ? "tv" : "pc"}>
       <section className={clsx(
-        "relative flex min-h-dvh w-full flex-col",
+        "relative flex w-full flex-col",
+        fit || statusName === STATUS.FINISHED ? "h-dvh overflow-hidden" : "min-h-dvh",
         tv ? "stage-bg text-white" : "desk-bg text-[#0c2233]",
-        statusName === STATUS.FINISHED && "h-dvh overflow-hidden",
       )}>
         {!isConnected && statusName && (
           <div role="status" className="fixed inset-x-0 top-0 z-[300] flex items-center justify-center gap-2 bg-amber-400 px-4 py-2 text-sm font-bold text-gray-900 shadow-lg">
@@ -148,7 +152,9 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
               </header>
             )}
 
-            <div className="relative z-10 flex w-full flex-1 flex-col">{children}</div>
+            <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col">
+              <FitBox enabled={fit}>{children}</FitBox>
+            </div>
           </>
         )}
       </section>

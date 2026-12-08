@@ -220,9 +220,9 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
           const isFirst = playerIdx === 0
           const showAt = playerIdx === 2 ? 1 : playerIdx === 1 ? 2 : 4
           const block = [
-            { h: "h-[42vh]", bg: "bg-[#ffd60a]", ring: "#ffd60a", av: 150, num: "text-[9vw]" },
-            { h: "h-[30vh]", bg: "bg-[#c9d6df]", ring: "#c9d6df", av: 120, num: "text-[7vw]" },
-            { h: "h-[21vh]", bg: "bg-[#d79a6a]", ring: "#d79a6a", av: 120, num: "text-[7vw]" },
+            { h: "h-[42vh]", bg: "bg-[#ffd60a]", ring: "#ffd60a", av: 150, num: "text-[min(9vw,19vh)]" },
+            { h: "h-[30vh]", bg: "bg-[#c9d6df]", ring: "#c9d6df", av: 120, num: "text-[min(7vw,14vh)]" },
+            { h: "h-[21vh]", bg: "bg-[#d79a6a]", ring: "#d79a6a", av: 120, num: "text-[min(7vw,11vh)]" },
           ][playerIdx]
 
           return (
@@ -249,7 +249,7 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
               </motion.p>
               <div className={clsx("flex w-full flex-col items-center rounded-t-[1.4rem] pt-4 text-[#0c2233] shadow-2xl", block.h, block.bg)}>
                 <span className={clsx("leading-none font-black", block.num)}>{playerIdx + 1}</span>
-                <span className="mt-2 text-[1.5vw] font-extrabold tabular-nums">{player.points} pts</span>
+                <span className="mt-1 text-[min(1.5vw,3vh)] font-extrabold tabular-nums">{player.points} pts</span>
               </div>
             </motion.div>
           )
