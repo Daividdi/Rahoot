@@ -109,7 +109,7 @@ const Answers = ({
     return (
       <div className="flex w-full flex-1 flex-col px-[3vw] pb-[2.4vw]">
         {hasMedia && (
-          <h2 className="mx-auto mt-2 max-w-[80vw] text-center text-[clamp(1.6rem,2.3vw,3rem)] leading-tight font-extrabold [text-wrap:balance]">
+          <h2 className={clsx("mx-auto mt-2 max-w-[80vw] text-center leading-tight font-extrabold [text-wrap:balance]", question.length > 180 ? "text-[clamp(1.2rem,1.7vw,2.2rem)]" : "text-[clamp(1.6rem,2.3vw,3rem)]")}>
             {question}
           </h2>
         )}
@@ -137,7 +137,7 @@ const Answers = ({
                 )}
               </div>
             ) : (
-              <h2 className="max-w-[62vw] text-center text-[clamp(2.2rem,3.6vw,4.8rem)] leading-[1.12] font-extrabold [text-wrap:balance]">
+              <h2 className={clsx("max-w-[62vw] text-center leading-[1.12] font-extrabold [text-wrap:balance]", question.length > 180 ? "text-[clamp(1.5rem,2.2vw,2.9rem)]" : question.length > 100 ? "text-[clamp(1.9rem,2.9vw,3.8rem)]" : "text-[clamp(2.2rem,3.6vw,4.8rem)]")}>
                 {question}
               </h2>
             )}
@@ -160,7 +160,7 @@ const Answers = ({
   const pct = time > 0 ? Math.max(0, Math.min(100, (cooldown / time) * 100)) : 0
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-[4vw] pb-8">
-      <h2 className="mx-auto mt-4 max-w-[70vw] text-center text-[clamp(1.6rem,2.5vw,3rem)] leading-tight font-extrabold [text-wrap:balance]">
+      <h2 className={clsx("mx-auto mt-4 max-w-[70vw] text-center leading-tight font-extrabold [text-wrap:balance]", question.length > 180 ? "text-[clamp(1.2rem,1.7vw,2rem)]" : "text-[clamp(1.6rem,2.5vw,3rem)]")}>
         {question}
       </h2>
       <div className="mx-auto mt-5 flex w-[50vw] items-center gap-3">

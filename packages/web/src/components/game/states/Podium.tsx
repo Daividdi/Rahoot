@@ -243,7 +243,7 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
               <motion.p
                 initial={{ opacity: 0 }}
                 animate={apparition >= (isFirst ? 5 : showAt) ? { opacity: 1 } : { opacity: 0 }}
-                className={clsx("max-w-full truncate text-center font-black", isFirst ? "text-[2.1vw]" : "text-[1.7vw]")}
+                className={clsx("line-clamp-2 max-w-full break-words text-center leading-tight font-black", isFirst ? "text-[2.1vw]" : "text-[1.7vw]")}
               >
                 {abbreviateName(player.username || "")}
               </motion.p>

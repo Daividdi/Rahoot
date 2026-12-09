@@ -75,7 +75,7 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
   return (
     <SurfaceProvider surface={tv ? "tv" : "pc"}>
       <section className={clsx(
-        "relative flex w-full flex-col",
+        "relative flex w-full flex-col overflow-x-clip",
         fit || statusName === STATUS.FINISHED ? "h-dvh overflow-hidden" : "min-h-dvh",
         tv ? "stage-bg text-white" : "desk-bg text-[#0c2233]",
       )}>
@@ -96,7 +96,7 @@ const GameWrapper = ({ children, statusName, onNext, manager, autoPlay, countdow
             {showHeader && (
               <header className="relative z-40 flex w-full items-center justify-between gap-4 px-8 pt-6 pb-2">
                 <div className="flex min-w-0 items-center gap-4">
-                  {questionStates && !lobby ? (
+                  {questionStates && !lobby && statusName !== STATUS.REVIEW_QUESTIONS ? (
                     <>
                       <Pill light={!tv}>Question {questionStates.current} of {questionStates.total}</Pill>
                       <ProgressDots current={questionStates.current} total={questionStates.total || 0} light={!tv} />

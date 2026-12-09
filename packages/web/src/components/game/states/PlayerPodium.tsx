@@ -3,6 +3,7 @@
 import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
 import BrandLockup from "@rahoot/web/components/BrandLockup"
+import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 import FitBox from "@rahoot/web/components/game/FitBox"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
 import PodiumConfetti from "@rahoot/web/components/game/PodiumConfetti"
@@ -595,8 +596,8 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         <motion.h2 initial={reducedMotion ? false : { opacity: 0, y: -18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
           className="text-center text-3xl font-bold text-white drop-shadow-lg md:text-4xl">{subject}</motion.h2>
 
-        <div style={{ gridTemplateColumns: `repeat(${Math.min(top.length, 3)}, 1fr)` }}
-          className="grid w-full max-w-xl flex-1 items-end justify-center overflow-x-visible overflow-y-hidden gap-3 px-4">
+        <div style={{ gridTemplateColumns: `repeat(${Math.min(top.length, 3)}, minmax(0, 1fr))` }}
+          className="grid w-full max-w-3xl flex-1 items-end justify-center overflow-hidden gap-3 px-4">
           {order.map((playerIdx) => {
             if (!top[playerIdx]) return null
             const player = top[playerIdx]
@@ -618,11 +619,11 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 <motion.p
                   initial={{ opacity: 0 }}
                   animate={apparition >= (isFirst ? 5 : stageNeeded) ? { opacity: 1 } : { opacity: 0 }}
-                  className={clsx("overflow-visible text-center font-bold whitespace-nowrap text-white drop-shadow-lg",
-                    isFirst ? "text-2xl md:text-3xl" : "text-xl md:text-2xl"
+                  className={clsx("line-clamp-2 max-w-full break-words text-center leading-tight font-bold text-white drop-shadow-lg",
+                    isFirst ? "text-xl md:text-2xl" : "text-lg md:text-xl"
                   )}
                 >
-                  {player.username}
+                  {abbreviateName(player.username || "")}
                 </motion.p>
 
                 <div className={clsx("flex h-full w-full flex-col items-center gap-3 rounded-t-xl pt-4 text-center shadow-2xl bg-gradient-to-b", podiumColors[playerIdx])}>

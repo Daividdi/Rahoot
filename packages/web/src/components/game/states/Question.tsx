@@ -30,7 +30,11 @@ const Question = ({ data: { question, image, cooldown } }: Props) => {
     <section className="relative flex w-full flex-1 flex-col items-center justify-center gap-[3vw] px-[6vw] pb-[4vw]">
       <h2 className={clsx(
         "anim-show max-w-[72vw] text-center leading-[1.12] font-extrabold tracking-[-.01em] [text-wrap:balance]",
-        tv ? "text-[clamp(2.4rem,4.2vw,5.6rem)]" : "text-[clamp(2rem,3.2vw,3.6rem)]",
+        question.length > 180
+          ? (tv ? "text-[clamp(1.6rem,2.4vw,3.2rem)]" : "text-[clamp(1.3rem,1.9vw,2.2rem)]")
+          : question.length > 100
+            ? (tv ? "text-[clamp(2rem,3.2vw,4.2rem)]" : "text-[clamp(1.6rem,2.5vw,2.8rem)]")
+            : (tv ? "text-[clamp(2.4rem,4.2vw,5.6rem)]" : "text-[clamp(2rem,3.2vw,3.6rem)]"),
       )}>
         {question}
       </h2>

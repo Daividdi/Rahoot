@@ -102,7 +102,7 @@ export const ProgressDots = ({ current, total, light }: { current: number; total
 
 // Big coloured answer tile: shape + text + key, used on the TV and the PC.
 export const AnswerTile = ({ index, children, hotkey, state = "normal", onClick, big, selected, check }: {
-  index: number; children: ReactNode; hotkey?: number; state?: "normal" | "dim" | "correct"
+  index: number; children: ReactNode; hotkey?: number; state?: "normal" | "dim" | "review" | "correct"
   onClick?: () => void; big?: boolean; selected?: boolean; check?: ReactNode
 }) => {
   const Tag = onClick ? "button" : "div"
@@ -115,6 +115,7 @@ export const AnswerTile = ({ index, children, hotkey, state = "normal", onClick,
         ANSWER_BG[index % 4],
         big ? "min-h-[7.5rem] px-7 py-6 text-[clamp(1.25rem,1.6vw,2.1rem)]" : "min-h-[5.5rem] px-6 py-5 text-[clamp(1.1rem,1.35vw,1.6rem)]",
         state === "dim" && "opacity-30 saturate-50",
+        state === "review" && "opacity-60 saturate-75",
         state === "correct" && "ring-[6px] ring-white",
         selected && "outline-[5px] outline-offset-4 outline-white focus-visible:outline-accent",
       )}

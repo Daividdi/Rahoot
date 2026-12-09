@@ -3,6 +3,7 @@ import { CommonStatusDataMap } from "@rahoot/common/types/game/status"
 import { AnswerTile, Pill, StageCard, useSurface } from "@rahoot/web/components/game/ui"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useManagerStore } from "@rahoot/web/stores/manager"
+import clsx from "clsx"
 
 type Props = {
   data: CommonStatusDataMap["REVIEW_QUESTIONS"]
@@ -17,6 +18,8 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
   const correctSet = new Set(Array.isArray(correct) ? correct : [correct])
   const tv = useSurface() === "tv"
 
+  const qText = String(question ?? "").replace(/\s+/g, " ").trim()
+  const qLen = qText.length
   const totalResponses = Object.values(responses).reduce((s, v) => s + v, 0)
 
   const handlePrev = () => { if (gameId) (socket as any)?.emit("manager:prevReviewQuestion", { gameId }) }
@@ -30,11 +33,15 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
         <Pill className="text-base tabular-nums">{currentIndex + 1} / {total}</Pill>
       </div>
 
-      <div className="flex flex-1 items-center justify-center gap-8">
-        <h2 className="max-w-[70vw] text-center text-[clamp(1.8rem,2.8vw,3.6rem)] leading-tight font-extrabold [text-wrap:balance]">{question}</h2>
+      <div className="flex min-h-0 flex-1 items-center justify-center gap-8">
+        <h2 className={clsx("leading-tight",
+          qLen > 100 ? "max-w-[62ch] text-left font-bold leading-snug" : "max-w-[70vw] text-center font-extrabold [text-wrap:balance]",
+          image && "min-w-0 flex-1",
+          // Long questions get a smaller size so the answers stay on screen.
+          qLen > 180 ? "text-[clamp(1.15rem,1.6vw,2rem)]" : qLen > 100 ? "text-[clamp(1.3rem,2vw,2.5rem)]" : "text-[clamp(1.5rem,2.4vw,3rem)]")}>{qText}</h2>
         {image && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image} alt="" className="max-h-[30vh] rounded-2xl object-contain shadow-xl" />
+          <img src={image} alt="" className="max-h-[30vh] max-w-[34%] shrink-0 rounded-2xl object-contain shadow-xl" />
         )}
       </div>
 
@@ -47,7 +54,7 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
             <AnswerTile
               key={key}
               index={key}
-              state={isCorrect ? "correct" : "dim"}
+              state={isCorrect ? "correct" : "review"}
               check={<span className="rounded-full bg-black/25 px-3 py-1 text-base font-black tabular-nums">{isCorrect ? "✓ " : ""}{count} · {pct}%</span>}
             >
               <span className="flex flex-col items-start gap-1">
@@ -55,7 +62,7 @@ const ReviewQuestions = ({ data, isManager = false }: Props) => {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={answerImages[key]!} alt="" className="max-h-16 rounded-lg object-contain" />
                 )}
-                {answer}
+                {String(answer ?? "").trim()}
               </span>
             </AnswerTile>
           )
