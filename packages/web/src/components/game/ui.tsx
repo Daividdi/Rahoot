@@ -40,8 +40,10 @@ export const Pill = ({ children, light, className }: PropsWithChildren<{ light?:
 )
 
 export const Logo = ({ dark }: { dark?: boolean }) => (
-  <span className={clsx("text-2xl font-black tracking-tight", dark ? "text-[#005f8a]" : "text-white")}>
-    angel<span className={dark ? "text-[#009edf]" : "text-[#ffd60a]"}>·</span>Rahoot
+  <span className={clsx("inline-flex items-center gap-2 text-2xl font-black tracking-tight", dark ? "text-[#005f8a]" : "text-white")}>
+    <span aria-hidden="true" className="inline-block size-[1.15em] shrink-0 bg-current"
+      style={{ WebkitMask: "url(/brand/wing-192.png) center / contain no-repeat", mask: "url(/brand/wing-192.png) center / contain no-repeat" }} />
+    <span>angel<span className={dark ? "text-[#009edf]" : "text-[#ffd60a]"}>·</span>Rahoot</span>
   </span>
 )
 

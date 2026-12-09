@@ -7,6 +7,7 @@ import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 import FitBox from "@rahoot/web/components/game/FitBox"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
 import PodiumConfetti from "@rahoot/web/components/game/PodiumConfetti"
+import { ConfettiRain, CountUp, RevealFlash, WinnerRays } from "@rahoot/web/components/game/PodiumFx"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { usePlayerStore } from "@rahoot/web/stores/player"
 import {
@@ -495,6 +496,9 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
         </AnimatePresence>
       </div>
 
+      <RevealFlash show={apparition === 4} />
+      {apparition === 4 && <ConfettiRain count={60} seconds={4} />}
+
       {/* Spotlight effect — flares when drum roll starts (apparition >= 3) */}
       {!reducedMotion && apparition >= 3 && top.length >= 3 && (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -597,7 +601,8 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
           className="text-center text-3xl font-bold text-white drop-shadow-lg md:text-4xl">{subject}</motion.h2>
 
         <div style={{ gridTemplateColumns: `repeat(${Math.min(top.length, 3)}, minmax(0, 1fr))` }}
-          className="grid w-full max-w-3xl flex-1 items-end justify-center overflow-hidden gap-3 px-4">
+          className="relative grid w-full max-w-3xl flex-1 items-end justify-center overflow-hidden gap-3 px-4">
+          <WinnerRays show={apparition >= 4 && top.length > 0} className="left-1/2 top-[40%] z-0 w-[70%]" />
           {order.map((playerIdx) => {
             if (!top[playerIdx]) return null
             const player = top[playerIdx]
@@ -611,7 +616,7 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                 initial={{ y: reducedMotion ? 0 : "100%", opacity: 0 }}
                 animate={{ y: visible || reducedMotion ? 0 : "100%", opacity: visible ? 1 : 0 }}
                 transition={{ duration: reducedMotion ? 0 : isFirst ? 1.5 : 1, ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut" }}
-                className={clsx("z-20 flex flex-col items-center gap-3", podiumHeights[playerIdx])}
+                className={clsx("relative isolate z-20 flex flex-col items-center gap-3", podiumHeights[playerIdx])}
                 style={{ zIndex: isFirst ? 30 : 20 - playerIdx }}
               >
                 <PodiumAvatar player={player} size={avatarSizes[playerIdx]} first={isFirst} />
@@ -634,9 +639,9 @@ const PlayerPodium = ({ data: { subject, top } }: Props) => {
                   <motion.p
                     animate={!reducedMotion && apparition >= 5 && isFirst ? { scale: [1, 1.1, 1] } : {}}
                     transition={{ duration: 0.7, ease: "easeInOut" }}
-                    className={clsx("font-bold text-white drop-shadow-lg", isFirst ? "text-2xl" : "text-xl")}
+                    className={clsx("font-bold tabular-nums text-white drop-shadow-lg", isFirst ? "text-2xl" : "text-xl")}
                   >
-                    {player.points}<span className="ml-1 text-sm opacity-60">pts</span>
+                    <CountUp value={player.points} run={visible} duration={isFirst ? 2 : 1.3} /><span className="ml-1 text-sm opacity-60">pts</span>
                   </motion.p>
                 </div>
               </motion.div>

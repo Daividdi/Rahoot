@@ -3,6 +3,7 @@ import { abbreviateName } from "@rahoot/web/utils/abbreviateName"
 
 import { ManagerStatusDataMap } from "@rahoot/common/types/game/status"
 import CelebrationBurst from "@rahoot/web/components/game/CelebrationBurst"
+import { ConfettiRain, CountUp, Crown, RevealFlash, SuspenseGlow, WinnerRays } from "@rahoot/web/components/game/PodiumFx"
 import {
   SFX_PODIUM_FIRST,
   SFX_PODIUM_SECOND,
@@ -190,6 +191,9 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
         </AnimatePresence>
       </div>
 
+      <RevealFlash show={apparition === 4} />
+      {apparition >= 4 && <ConfettiRain count={60} seconds={6} />}
+
       {apparition >= 5 && (
         <div className="pointer-events-none fixed inset-0 z-[100] overflow-hidden">
           <CelebrationBurst size={2.6} />
@@ -214,6 +218,8 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
         className="relative flex w-full flex-1 items-end justify-center gap-[1.6vw] px-[3vw]"
         style={{ paddingBottom: hasQuestionsPanel ? "3rem" : "0" }}
       >
+        <WinnerRays show={apparition >= 4 && top.length > 0} className="left-1/2 top-[42%] z-0 w-[42vw]" />
+        <SuspenseGlow show={apparition === 3 && top.length >= 3} />
         {order.map((playerIdx) => {
           if (!top[playerIdx]) return null
           const player = top[playerIdx]
@@ -231,25 +237,28 @@ const Podium = ({ data: { subject, top, questions } }: Props) => {
               initial={{ y: "110%", opacity: 0 }}
               animate={apparition >= showAt ? { y: 0, opacity: 1 } : { y: "110%", opacity: 0 }}
               transition={{ duration: isFirst ? 1.5 : 1, ease: isFirst ? [0.34, 1.56, 0.64, 1] : "easeOut" }}
-              className="z-20 flex w-[16vw] flex-col items-center gap-3"
+              className="relative isolate z-20 flex w-[16vw] flex-col items-center gap-3"
               style={{ zIndex: isFirst ? 30 : 20 - playerIdx }}
             >
               <motion.div
+                className="relative"
                 animate={apparition >= 5 ? { y: [0, -10, 0, -5, 0] } : {}}
                 transition={{ duration: 3 + playerIdx * 0.5, repeat: Infinity, ease: "easeInOut", delay: playerIdx * 0.3 }}
               >
+                {isFirst && <Crown show={apparition >= 4} size={64} />}
                 <Avatar name={player.username || "?"} url={(player as any).avatarUrl} size={block.av} ring={block.ring} />
               </motion.div>
               <motion.p
-                initial={{ opacity: 0 }}
-                animate={apparition >= (isFirst ? 5 : showAt) ? { opacity: 1 } : { opacity: 0 }}
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={apparition >= (isFirst ? 4 : showAt) ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.6 }}
+                transition={{ delay: isFirst ? 2 : 0, type: "spring", stiffness: 260, damping: 14 }}
                 className={clsx("line-clamp-2 max-w-full break-words text-center leading-tight font-black", isFirst ? "text-[2.1vw]" : "text-[1.7vw]")}
               >
                 {abbreviateName(player.username || "")}
               </motion.p>
-              <div className={clsx("flex w-full flex-col items-center rounded-t-[1.4rem] pt-4 text-[#0c2233] shadow-2xl", block.h, block.bg)}>
+              <div className={clsx(clsx(isFirst && "podium-shine"), "relative flex w-full flex-col items-center overflow-hidden rounded-t-[1.4rem] pt-4 text-[#0c2233] ", block.h, block.bg, isFirst && apparition >= 4 ? "shadow-[0_0_60px_10px_rgba(255,214,10,.45)]" : "shadow-2xl")}>
                 <span className={clsx("leading-none font-black", block.num)}>{playerIdx + 1}</span>
-                <span className="mt-1 text-[min(1.5vw,3vh)] font-extrabold tabular-nums">{player.points} pts</span>
+                <span className="mt-1 text-[min(1.5vw,3vh)] font-extrabold tabular-nums"><CountUp value={player.points} run={apparition >= showAt} duration={isFirst ? 2.2 : 1.4} /> pts</span>
               </div>
             </motion.div>
           )

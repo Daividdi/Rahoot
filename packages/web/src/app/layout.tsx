@@ -14,7 +14,13 @@ const montserrat = Montserrat({
 
 export const metadata: Metadata = {
   title: "Rahoot",
-  icons: "/icon.svg",
+  icons: {
+    icon: [
+      { url: "/brand/wing-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/brand/wing-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/brand/apple-touch-icon.png",
+  },
 }
 
 export const viewport: Viewport = {
