@@ -54,6 +54,7 @@ type Props = {
   initialSearch?: string
   onListChange?: (_list: any[]) => void
   regionFilter?: "all" | "BR" | "MY" | "CN"
+  onEditingChange?: (_editing: boolean) => void
 }
 
 const SHAPE_STYLES = [
@@ -207,7 +208,7 @@ const parseQuizImport = async (file: File): Promise<{ subject: string; questions
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", initialSearch = "" }: Props) => {
+const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", initialSearch = "", onEditingChange }: Props) => {
   const [localList, setLocalList] = useState<any[]>([])
   const [searchQuery, setSearchQuery] = useState(initialSearch)
   const [sortBy, setSortBy] = useState("recent")
@@ -240,6 +241,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     jaPreSelecionou.current = true
   }, [quizzList, params])
   const [isCreating, setIsCreating] = useState(false)
+  useEffect(() => { onEditingChange?.(isCreating) }, [isCreating, onEditingChange])
+  useEffect(() => () => onEditingChange?.(false), [onEditingChange])
   const [editId, setEditId] = useState<string | null>(null)
   const { socket } = useSocket()
   const anySocket = socket as any
@@ -547,7 +550,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     const pct = countdown / 60
     const r = 6, circ = 2 * Math.PI * r
     return (
-      <div className="flex flex-col h-full">
+      <div className="relative mx-auto flex h-full w-full max-w-[1400px] flex-col px-5 pt-4">
         {/* Editor toolbar — stays fixed at top */}
         <div className="card-pop mb-3 shrink-0 border border-[#dce7ee] bg-white">
 
@@ -626,7 +629,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         </div>
 
         {/* Scrollable quiz content */}
-        <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-3 pb-4">
+        <div className="editor-scroll relative -mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-6">
 
         {/* Quiz metadata */}
         <div className="card-pop border border-[#dce7ee] bg-white p-4">
@@ -829,7 +832,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
   // LIST VIEW
   // ─────────────────────────────────────────────────────────────────────────────
   return (
-    <div className="flex flex-col h-full">
+    <div className="relative flex flex-col h-full">
       {/* Import quiz modal */}
       {importPreview && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
@@ -851,7 +854,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         </div>
       )}
 
-      <div className="flex-1 overflow-auto min-h-0 px-5 pt-4 pb-2">
+      <div className="relative flex-1 overflow-auto min-h-0 px-5 pt-4 pb-2">
       {/* Controls */}
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-[14px] border border-[#dfe7ee] bg-white p-3.5">
         <input type="text" className="input-chunky min-h-10 min-w-[190px] flex-1 px-4 py-2 text-sm font-semibold" aria-label="Search quizzes" placeholder="Find a quiz or author…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />

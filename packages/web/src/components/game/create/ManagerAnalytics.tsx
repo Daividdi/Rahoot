@@ -395,6 +395,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     return () => window.removeEventListener("keydown", onKey)
   }, [])
   const [rFilter, setRFilter] = useState<RFilter>(initialRegion as RFilter)
+  const [editingQuiz, setEditingQuiz] = useState(false)
   // Question bank: loaded when the tab is opened and when its period changes.
   useEffect(() => {
     if (activeView === "question_bank") fetchBankQuestions(diffDays)
@@ -1078,7 +1079,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="shrink-0 border-b border-[#dfe7ee] bg-white px-6 pt-4 pb-3">
           <div className="flex items-center gap-4">
             <div className="min-w-0">
@@ -1164,7 +1165,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         )}
 
         {/* ── Inline filter bar ────────────────────────────────────────────── */}
-        {activeView !== "team" && (
+        {activeView !== "team" && !(activeView === "quizzes" && editingQuiz) && (
           <div className="shrink-0 flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-[#e6edf3] bg-white px-6 py-3">
             {/* Leaderboard shows all regions side by side and has no author concept,
                 so it only gets the shared period controls */}
@@ -1227,8 +1228,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
           </div>
         )}
         {activeView === "quizzes" ? (
-          <div className="flex-1 overflow-hidden">
-            <SelectQuizz key={librarySearch} initialSearch={librarySearch} quizzList={localList} onSelect={onSelect || (() => {})} onListChange={handleListChange} regionFilter={rFilter} />
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <SelectQuizz key={librarySearch} onEditingChange={setEditingQuiz} initialSearch={librarySearch} quizzList={localList} onSelect={onSelect || (() => {})} onListChange={handleListChange} regionFilter={rFilter} />
           </div>
         ) : activeView === "other_regions" ? (
           <div className="flex-1 overflow-auto p-5">
