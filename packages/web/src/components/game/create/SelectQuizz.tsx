@@ -11,6 +11,7 @@ import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import { useRouter, useSearchParams } from "next/navigation"
 import { ManagerEmptyState, ProgressPill, quizCoverStyle } from "@rahoot/web/components/manager/ui"
 import managerStyles from "@rahoot/web/components/manager/ui.module.css"
+import { drawSize, MAX_POOL } from "@rahoot/common/utils/questionDraw"
 
 // Textarea que quebra linha e cresce com o conteúdo (auto-size), substituindo
 // o input de uma linha que truncava textos longos no editor.
@@ -259,6 +260,10 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
   // Politica de revisao do solo. Padrao "after_attempts": ver o gabarito
   // durante as tentativas transformaria a revisao em folha de respostas.
   const [soloReview, setSoloReview] = useState<string>("after_attempts")
+  // Questions each person gets in solo mode; 0 = the whole quiz.
+  const [soloDraw, setSoloDraw] = useState<number>(0)
+  // Only a value changed here is sent: this copy of the quiz may be old.
+  const [soloDrawEdited, setSoloDrawEdited] = useState(false)
   const [questions, setQuestions] = useState<any[]>([blankQuestion()])
   const [draftKey, setDraftKey] = useState("new")
   const [countdown, setCountdown] = useState(60)
@@ -274,8 +279,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
 
   // Keep a ref to latest draft data so the interval can read it without stale closure
   useEffect(() => {
-    latestDraft.current = { subject, createdBy, region, category, group, soloAttempts, soloReview, questions }
-  }, [subject, createdBy, region, category, group, soloAttempts, soloReview, questions])
+    latestDraft.current = { subject, createdBy, region, category, group, soloAttempts, soloReview, soloDraw, soloDrawEdited, questions }
+  }, [subject, createdBy, region, category, group, soloAttempts, soloReview, soloDraw, soloDrawEdited, questions])
 
   // Reset countdown whenever content changes
   useEffect(() => {
@@ -374,7 +379,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
   }
 
   // ─ editor open helpers ─
-  const openEditor = (opts: { editId: string | null; subject: string; createdBy: string; region: string; category: string; group: string; soloAttempts: number; soloReview?: string; questions: any[] }) => {
+  const openEditor = (opts: { editId: string | null; subject: string; createdBy: string; region: string; category: string; group: string; soloAttempts: number; soloReview?: string; soloDraw?: number; questions: any[] }) => {
     setAttemptedSave(false)
     const key = opts.editId || "new"
     const draft = loadDraft(key)
@@ -390,6 +395,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
         setGroup(draft.group || opts.group)
         setSoloAttempts(Number(draft.soloAttempts) > 0 ? Number(draft.soloAttempts) : opts.soloAttempts)
         setSoloReview(draft.soloReview || opts.soloReview || "after_attempts")
+        setSoloDraw(Number(opts.editId && !draft.soloDrawEdited ? opts.soloDraw : draft.soloDraw) || 0)
+        setSoloDrawEdited(!!draft.soloDrawEdited)
         setQuestions(draft.questions?.length ? draft.questions : opts.questions)
         setEditId(opts.editId); setDraftKey(key); setIsCreating(true)
         return
@@ -399,6 +406,8 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     setRegion(opts.region); setCategory(opts.category); setGroup(opts.group)
     setSoloAttempts(opts.soloAttempts)
     setSoloReview(opts.soloReview || "after_attempts")
+    setSoloDraw(opts.soloDraw || 0)
+    setSoloDrawEdited(false)
     setQuestions(opts.questions); setDraftKey(key); setIsCreating(true)
   }
 
@@ -411,7 +420,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
       const ai = [...(q.answerImages || [null, null, null, null])]; while (ai.length < 4) ai.push(null)
       return { ...q, answers: a, answerImages: ai }
     })
-    openEditor({ editId: quizz.id, subject: quizz.subject, createdBy: quizz.createdBy || "", region: quizz.region || REGIONS[0], category: quizz.category || CATEGORIES[0], group: quizz.group || GROUPS[0], soloAttempts: Number(quizz.solo?.maxAttempts) > 0 ? Number(quizz.solo.maxAttempts) : 3, soloReview: quizz.solo?.review || "after_attempts", questions: qs })
+    openEditor({ editId: quizz.id, subject: quizz.subject, createdBy: quizz.createdBy || "", region: quizz.region || REGIONS[0], category: quizz.category || CATEGORIES[0], group: quizz.group || GROUPS[0], soloAttempts: Number(quizz.solo?.maxAttempts) > 0 ? Number(quizz.solo.maxAttempts) : 3, soloReview: quizz.solo?.review || "after_attempts", soloDraw: Number(quizz.solo?.draw) || 0, questions: qs })
   }
 
   const handleCopy = (quizz: any, e: React.MouseEvent) => {
@@ -421,7 +430,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
       const ai = [...(q.answerImages || [null, null, null, null])]; while (ai.length < 4) ai.push(null)
       return { ...q, answers: a, answerImages: ai }
     })
-    openEditor({ editId: null, subject: quizz.subject + " (Copy)", createdBy: quizz.createdBy || "", region: quizz.region || REGIONS[0], category: quizz.category || CATEGORIES[0], group: quizz.group || GROUPS[0], soloAttempts: Number(quizz.solo?.maxAttempts) > 0 ? Number(quizz.solo.maxAttempts) : 3, soloReview: quizz.solo?.review || "after_attempts", questions: qs })
+    openEditor({ editId: null, subject: quizz.subject + " (Copy)", createdBy: quizz.createdBy || "", region: quizz.region || REGIONS[0], category: quizz.category || CATEGORIES[0], group: quizz.group || GROUPS[0], soloAttempts: Number(quizz.solo?.maxAttempts) > 0 ? Number(quizz.solo.maxAttempts) : 3, soloReview: quizz.solo?.review || "after_attempts", soloDraw: Number(quizz.solo?.draw) || 0, questions: qs })
   }
 
   const handleSelect = (id: string) => () => setSelected(selected === id ? null : id)
@@ -445,13 +454,27 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     router.push(`/reports/${id.replace(".json", "")}`)
   }
 
+  // What is saved: the questions without the blank answers.
+  const filteredQs = questions.map((q) => {
+    const imgs = q.answerImages || [null, null, null, null]
+    const pairs = q.answers.map((a: string, i: number) => ({ text: a, img: imgs[i] ?? null }))
+    const kept = pairs.filter((p: { text: string; img: string | null }) => p.text.trim() !== "" || p.img)
+    return { ...q, question: String(q.question ?? ""), answers: kept.map((p: { text: string; img: string | null }) => p.text), answerImages: kept.map((p: { text: string; img: string | null }) => p.img) }
+  })
+  const canAsk = drawSize({ questions: filteredQs, cancelledQuestions: (localList.find((q: any) => q.id === editId) as any)?.cancelledQuestions, solo: { draw: soloDraw } })
   const saveError = !subject.trim()
     ? "Give your quiz a title."
     : !createdBy.trim()
       ? "Add your name so the team knows who made it."
       : questions.some((q) => !String(q.question ?? "").trim())
         ? "Add text to each question before saving."
-        : ""
+        : soloDraw && soloDraw >= questions.length
+          ? `"Solo questions each" must be less than the ${questions.length} questions of the quiz. Leave it empty to give everyone the whole quiz.`
+          : soloDraw && questions.length > MAX_POOL
+            ? `A quiz with "Solo questions each" can have up to ${MAX_POOL} questions.`
+            : soloDraw && canAsk < soloDraw
+              ? `Only ${canAsk} questions can be asked in solo mode: the others are cancelled or have no right answer. Lower "Solo questions each".`
+              : ""
 
   const handleSaveQuiz = () => {
     if (saveError) {
@@ -460,19 +483,24 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
     }
     const existing = localList.find((q: any) => q.id === editId)
     const createdAt = editId && existing?.createdAt ? existing.createdAt : new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date())
-    const filteredQs = questions.map((q) => {
-      const imgs = q.answerImages || [null, null, null, null]
-      const pairs = q.answers.map((a: string, i: number) => ({ text: a, img: imgs[i] ?? null }))
-      const kept = pairs.filter((p: { text: string; img: string | null }) => p.text.trim() !== "" || p.img)
-      return { ...q, question: String(q.question ?? ""), answers: kept.map((p: { text: string; img: string | null }) => p.text), answerImages: kept.map((p: { text: string; img: string | null }) => p.img) }
+    const finalId = editId || ((subject.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/^-+/, "") || "quiz") + "-" + Date.now() + ".json")
+    const newQuiz: any = { ...(existing || {}), id: finalId, subject, createdBy, createdAt, lastPlayedAt: existing?.lastPlayedAt || null, region, category, group, questions: filteredQs, solo: { ...(existing?.solo || {}), maxAttempts: soloAttempts, review: soloReview, draw: soloDraw } }
+    const draft = { key: draftKey, data: latestDraft.current }
+    anySocket?.timeout(20_000).emit("manager:createQuiz", editId && !soloDrawEdited ? { ...newQuiz, solo: { ...newQuiz.solo, draw: undefined } } : newQuiz, (error: unknown, saved: any) => {
+      if (error || !saved?.ok) {
+        saveDraft(draft.key, draft.data)
+        setLocalList((prev) => { const others = prev.filter((q) => q.id !== finalId); const next = existing ? [...others, existing] : others; onListChange?.(next); return next })
+        toast.error("We could not confirm that the quiz was saved. Open it again and restore the draft.", { duration: 10_000 })
+        return
+      }
+      toast.success(editId ? "Quiz updated!" : "Quiz created!")
+      if (!saved.questionIds?.some(Boolean)) return
+      const withIds = (q: any) => q.id !== finalId ? q : { ...q, questions: q.questions.map((x: any, i: number) => saved.questionIds[i] ? { ...x, qid: saved.questionIds[i] } : x) }
+      setLocalList((prev) => { const next = prev.map(withIds); onListChange?.(next); return next })
     })
-    const finalId = editId || (subject.toLowerCase().replace(/[^a-z0-9]/g, "-") + "-" + Date.now() + ".json")
-    const newQuiz: any = { ...(existing || {}), id: finalId, subject, createdBy, createdAt, lastPlayedAt: existing?.lastPlayedAt || null, region, category, group, questions: filteredQs, solo: { ...(existing?.solo || {}), maxAttempts: soloAttempts, review: soloReview } }
-    anySocket?.emit("manager:createQuiz", newQuiz)
     setLocalList((prev) => { const clean = prev.filter((q) => q.id !== finalId && q.id !== editId); const next = [...clean, newQuiz]; onListChange?.(next); return next })
     setSelected(finalId)
     clearDraft(draftKey)
-    toast.success(editId ? "Quiz updated!" : "Quiz created!")
     setIsCreating(false)
   }
 
@@ -665,6 +693,10 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                 <option value="always">Answers right away</option>
                 <option value="never">No answers, only right/wrong</option>
               </select>
+            </div>
+            <div className="flex-1 min-w-[120px]">
+              <label htmlFor="quiz-solo-draw" className="mb-1.5 block text-xs font-bold text-[#526b7e]" title="A different test for each person: solo mode draws this many of the quiz's questions for each one, who gets the same ones when trying again. Empty = everyone gets the whole quiz. A live game always plays all of them.">Solo questions each</label>
+              <input type="number" min={1} max={MAX_POOL} placeholder="All" className="input-chunky min-h-10 w-full px-3 py-2 text-sm font-semibold" id="quiz-solo-draw" value={soloDraw || ""} onChange={(e) => { setSoloDrawEdited(true); setSoloDraw(Math.max(0, Math.floor(Number(e.target.value)) || 0)) }} />
             </div>
           </div>
         </div>
@@ -900,6 +932,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
           const category = typeof quizz.category === "string" ? quizz.category.trim() || "General" : "General"
           const { index, background } = quizCoverStyle(category)
           const questionCount = quizz.questions?.length || 0
+          const perPerson = drawSize(quizz)
           return (
             <article key={quizz.id}
               className={clsx(managerStyles.quizCard, "card-pop relative flex cursor-pointer flex-col gap-2.5 border-2 bg-white p-3",
@@ -912,7 +945,7 @@ const SelectQuizz = ({ quizzList, onSelect, onListChange, regionFilter = "all", 
                   <span className="chip absolute top-3 right-3 bg-white/95 px-2 text-[10px] font-extrabold text-[#003f5c]">{quizz.group}</span>
                 )}
                 <span className="min-w-0 truncate pr-1 text-xs font-extrabold">{category}</span>
-                <span className="chip ml-auto shrink-0 bg-[#0c2233]/65 px-2 text-[11px] font-bold">{questionCount} {questionCount === 1 ? "question" : "questions"}</span>
+                <span className="chip ml-auto shrink-0 bg-[#0c2233]/65 px-2 text-[11px] font-bold" title={perPerson ? `Solo: each person gets ${perPerson} of the ${questionCount} questions. A live game plays all of them.` : undefined}>{perPerson ? `${perPerson} of ` : ""}{questionCount} {questionCount === 1 ? "question" : "questions"}</span>
               </div>
               <div className="min-w-0">
                 <h3 className="min-h-10">

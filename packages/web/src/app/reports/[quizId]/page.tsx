@@ -3,6 +3,7 @@
 import StatusPanel from "@rahoot/web/components/StatusPanel"
 import { useParams, useRouter, useSearchParams} from "next/navigation"
 import { useEffect, useState } from "react"
+import { drawSize } from "@rahoot/common/utils/questionDraw"
 import toast from "react-hot-toast"
 import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import clsx from "clsx"
@@ -36,7 +37,7 @@ const ScoreRing = ({ correct, total, size = 44 }: { correct: number; total: numb
 }
 
 // ─── Excel Export ──────────────────────────────────────────────────────────────
-async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: any[]) {
+async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: any[], perPerson: number) {
   const XLSX = await import("xlsx")
   const wb = XLSX.utils.book_new()
   const totalQ = quiz.questions?.length || 0
@@ -47,12 +48,12 @@ async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: 
     ["Author", quiz.createdBy || "—"],
     ["Date", quiz.lastPlayedAt || quiz.createdAt || "—"],
     ["Players", processedPlayers.length],
-    ["Questions", totalQ],
+    ...(perPerson ? [["Questions each", perPerson], ["Questions in the quiz", totalQ]] : [["Questions", totalQ]]),
     [],
     ["Rank", "Player", "Real Name", "AD Account", "Score", "Accuracy %", "Correct", "Wrong", "Unanswered"],
     ...processedPlayers.map((p: any, i: number) => [
       i + 1, p.username || p.name, p.displayName || p.realName || "—", p.account || "—", p.points || 0,
-      p.accuracy, p.correctCount, Math.max(0, totalQ - (p.correctCount || 0) - (p.unanswered || 0)), p.unanswered,
+      p.accuracy, p.correctCount, Math.max(0, (p.totalCount ?? totalQ) - (p.correctCount || 0) - (p.unanswered || 0)), p.unanswered,
     ]),
   ]
   const ws1 = XLSX.utils.aoa_to_sheet(summaryRows)
@@ -64,7 +65,7 @@ async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: 
     ["#", "Question", "Correct Answer", "Accuracy %", "Answered", "Correct", "Wrong"],
     ...questionStats.map((q: any, i: number) => [
       i + 1, q.question, q.answers?.[q.solution] || "-",
-      q.accuracy, q.ansCount, q.corrCount, q.ansCount - q.corrCount,
+      q.askedCount ? q.accuracy : "Not asked", q.ansCount, q.corrCount, q.ansCount - q.corrCount,
     ]),
   ]
   const ws2 = XLSX.utils.aoa_to_sheet(qRows)
@@ -75,7 +76,7 @@ async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: 
   const matrixHeader = ["Player", "AD Account", "Score", ...questionStats.map((_: any, i: number) => `Q${i + 1}`)]
   const matrixRows = processedPlayers.map((p: any) => [
     p.displayName || p.username || p.name, p.account || "—", p.points || 0,
-    ...(p.answers || []).map((a: any) => { const sa = a?.selectedAnswer; const noAns = sa === undefined || sa === null || sa === -1 || sa === "Not answered" || sa === "Não respondeu" || sa === "Nao respondeu"; return a?.isCorrect ? "✓" : noAns ? "—" : "✗" }),
+    ...(p.answers || []).map((a: any) => { if (a?.notAsked) return ""; const sa = a?.selectedAnswer; const noAns = sa === undefined || sa === null || sa === -1 || sa === "Not answered" || sa === "Não respondeu" || sa === "Nao respondeu"; return a?.isCorrect ? "✓" : noAns ? "—" : "✗" }),
   ])
   const ws3 = XLSX.utils.aoa_to_sheet([matrixHeader, ...matrixRows])
   ws3["!cols"] = [{ wch: 22 }, { wch: 18 }, { wch: 8 }, ...questionStats.map(() => ({ wch: 5 }))]
@@ -85,7 +86,7 @@ async function exportToExcel(quiz: any, processedPlayers: any[], questionStats: 
 }
 
 // ─── PDF Export ────────────────────────────────────────────────────────────────
-async function exportToPDF(quiz: any, processedPlayers: any[], questionStats: any[], globalAcc: number, avgScore: number) {
+async function exportToPDF(quiz: any, processedPlayers: any[], questionStats: any[], globalAcc: number, avgScore: number, perPerson: number) {
   const { jsPDF } = await import("jspdf")
   const { default: autoTable } = await import("jspdf-autotable")
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: false })
@@ -111,7 +112,7 @@ async function exportToPDF(quiz: any, processedPlayers: any[], questionStats: an
   // KPI row
   const kpis = [
     { label: "Players", value: String(processedPlayers.length) },
-    { label: "Questions", value: String(quiz.questions?.length || 0) },
+    { label: perPerson ? "Questions each" : "Questions", value: String(perPerson || quiz.questions?.length || 0) },
     { label: "Avg Score", value: String(avgScore) },
     { label: "Accuracy", value: `${globalAcc}%` },
   ]
@@ -160,7 +161,7 @@ async function exportToPDF(quiz: any, processedPlayers: any[], questionStats: an
     startY: 26,
     head: [["#", "Question", "Correct Answer", "Accuracy", "Answered"]],
     body: questionStats.map((q: any, i: number) => [
-      i + 1, q.question, q.answers?.[q.solution] || "—", `${q.accuracy}%`, `${q.ansCount}/${processedPlayers.length}`,
+      i + 1, q.question, q.answers?.[q.solution] || "—", q.askedCount ? `${q.accuracy}%` : "Not asked", `${q.ansCount}/${q.askedCount}`,
     ]),
     headStyles: { fillColor: primaryColor, fontSize: 8, fontStyle: "bold" },
     bodyStyles: { fontSize: 7 },
@@ -170,6 +171,7 @@ async function exportToPDF(quiz: any, processedPlayers: any[], questionStats: an
     didParseCell: (data: any) => {
       if (data.section === "body" && data.column.index === 3) {
         const acc = parseInt(data.cell.raw)
+        if (Number.isNaN(acc)) return // "Not asked"
         if (acc >= 70) data.cell.styles.textColor = [22, 163, 74]
         else if (acc >= 40) data.cell.styles.textColor = [180, 140, 0]
         else data.cell.styles.textColor = [220, 38, 38]
@@ -282,21 +284,26 @@ export default function ReportDashboard() {
   const stats = quiz.lastSessionStats || []
   const totalPlayers = stats.length
   const totalQuestions = quiz.questions?.length || 0
+  // A live game asks the whole quiz, also when solo gives each person a part.
+  const perPerson = String(quiz.selectedSession || "").startsWith("solo") ? drawSize(quiz) : 0
   // Visao "media por pessoa": cada linha ja traz os agregados prontos da API
   // (accuracy/correctCount/unanswered) e NAO tem detalhe por pergunta. Alguns
   // paineis por pergunta trocam de conteudo por causa disso.
   const isAvg = quiz.selectedSession === "solo:avg"
-  const totalTimeSec = quiz.questions?.reduce((a: number, q: any) => a + (q.time || 0) + (q.cooldown || 0), 0) || 0
+  const wholeTimeSec = quiz.questions?.reduce((a: number, q: any) => a + (q.time || 0) + (q.cooldown || 0), 0) || 0
+  const totalTimeSec = perPerson ? Math.round(wholeTimeSec * perPerson / totalQuestions) : wholeTimeSec
   const timeFormatted = totalTimeSec >= 60 ? `${Math.ceil(totalTimeSec / 60)} min` : `${totalTimeSec} sec`
 
   let totalAns = 0, correctAns = 0
   stats.forEach((p: any) => {
-    if (Array.isArray(p.answers) && p.answers.length) {
+    // A personal test brings its own totals: they also count questions that were
+    // removed from the quiz since.
+    if (p.totalCount == null && Array.isArray(p.answers) && p.answers.length) {
       p.answers.forEach((a: any) => { totalAns++; if (a.isCorrect) correctAns++ })
     } else if (p.correctCount != null) {
       // Linha agregada (media por pessoa): sem detalhe por pergunta, mas a
       // media de acertos ainda entra na acuracia global.
-      totalAns += totalQuestions
+      totalAns += p.totalCount ?? totalQuestions
       correctAns += p.correctCount
     }
   })
@@ -344,11 +351,14 @@ export default function ReportDashboard() {
   const didntFinish = processedPlayers.filter((p: any) => p.unanswered > 0)
 
   const questionStats = (quiz.questions || []).map((q: any, idx: number) => {
-    let ansCount = 0, corrCount = 0
+    let ansCount = 0, corrCount = 0, askedCount = 0
     const chosen: Record<number, number> = {}
     const playerResponses: any[] = []
     stats.forEach((p: any) => {
       const pAns = p.answers?.[idx]
+      // A personal test: this question was not in this person's draw.
+      if (pAns?.notAsked) return
+      askedCount++
       const sel = resolveAnswerIndex(pAns, q)
       if (sel >= 0) {
         ansCount++
@@ -359,13 +369,13 @@ export default function ReportDashboard() {
         playerResponses.push({ username: p.username || p.name || "?", realName: p.realName || "", displayName: p.displayName || p.realName || "", selected: -1, isCorrect: false, points: p.points || 0 })
       }
     })
-    return { ...q, index: idx, ansCount, corrCount, chosenOptions: chosen, accuracy: ansCount > 0 ? Math.round((corrCount / ansCount) * 100) : 0, playerResponses }
+    return { ...q, index: idx, askedCount, ansCount, corrCount, chosenOptions: chosen, accuracy: ansCount > 0 ? Math.round((corrCount / ansCount) * 100) : 0, playerResponses }
   })
 
   // Na visao media nao ha estatistica por pergunta (as linhas nao tem
   // respostas), entao nada de "questoes dificeis" nem quiz de reforco a partir
   // de dados vazios — isso vive na visao "por tentativa".
-  const difficultQuestions = isAvg ? [] : questionStats.filter((q: any) => q.accuracy < 35)
+  const difficultQuestions = isAvg ? [] : questionStats.filter((q: any) => q.askedCount > 0 && q.accuracy < 35)
   const avgScore = Math.round(processedPlayers.reduce((a: number, p: any) => a + (p.points || 0), 0) / (totalPlayers || 1))
   const accColor = globalAcc >= 70 ? "border-green-500" : globalAcc >= 40 ? "border-amber-400" : "border-red-500"
   const accTextColor = globalAcc >= 70 ? "text-green-600" : globalAcc >= 40 ? "text-amber-600" : "text-red-600"
@@ -404,14 +414,14 @@ export default function ReportDashboard() {
 
   const handleExcelExport = async () => {
     setExporting("excel")
-    try { await exportToExcel(quiz, processedPlayers, questionStats); toast.success("Excel exported!") }
+    try { await exportToExcel(quiz, processedPlayers, questionStats, perPerson); toast.success("Excel exported!") }
     catch (e) { toast.error("Export failed") }
     setExporting("")
   }
 
   const handlePDFExport = async () => {
     setExporting("pdf")
-    try { await exportToPDF(quiz, processedPlayers, questionStats, globalAcc, avgScore); toast.success("PDF exported!") }
+    try { await exportToPDF(quiz, processedPlayers, questionStats, globalAcc, avgScore, perPerson); toast.success("PDF exported!") }
     catch (e) { toast.error("Export failed"); console.error(e) }
     setExporting("")
   }
@@ -533,7 +543,7 @@ export default function ReportDashboard() {
               </div>
               <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
                 <KpiCard label="Players" value={totalPlayers} />
-                <KpiCard label="Questions" value={totalQuestions} />
+                <KpiCard label={perPerson ? "Questions each, from " + totalQuestions : "Questions"} value={perPerson || totalQuestions} />
                 <KpiCard label="Duration" value={timeFormatted} />
                 <KpiCard label="Avg score" value={avgScore} />
               </div>
@@ -547,7 +557,7 @@ export default function ReportDashboard() {
                 {!isAvg && questionStats.map((q: any, i: number) => (
                   <button key={i} type="button" className="btn-chunky grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 rounded-lg px-2 py-2 text-left hover:bg-[#e6f5fc] focus-visible:outline-primary" onClick={() => setSelectedQuestion(q)}>
                     <span className="truncate text-xs font-bold text-[#0c2233]" title={q.question}>Q{i + 1} · {q.question}</span>
-                    <span className={clsx("text-xs font-extrabold tabular-nums", q.accuracy < 50 ? "text-[#e21b3c]" : "text-[#007ab8]")}>{q.accuracy}%</span>
+                    <span className={clsx("text-xs font-extrabold tabular-nums", !q.askedCount ? "text-gray-500" : q.accuracy < 50 ? "text-[#e21b3c]" : "text-[#007ab8]")}>{q.askedCount ? `${q.accuracy}%` : "Not asked yet"}</span>
                     <AccuracyBar value={q.accuracy} detail={`${q.corrCount} correct · ${q.ansCount - q.corrCount} incorrect`} />
                     <span className="text-right text-[10px] text-[#5d7182] tabular-nums">{q.corrCount}/{q.ansCount}</span>
                   </button>
@@ -669,7 +679,7 @@ export default function ReportDashboard() {
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="text-center"><div className="text-sm font-semibold text-gray-700">{q.ansCount}</div><div className="text-[10px] text-gray-400">Answered</div></div>
-                    <AccBadge v={q.accuracy} />
+                    {q.askedCount ? <AccBadge v={q.accuracy} /> : <span className="text-xs text-gray-500">Not asked yet</span>}
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-1.5">
@@ -801,12 +811,13 @@ export default function ReportDashboard() {
                 <div><div className="text-[11px] text-gray-400">Rank</div><div className="text-lg font-semibold">{processedPlayers.findIndex((p: any) => p === selectedPlayer) + 1}</div></div>
                 <div><div className="text-[11px] text-gray-400">Score</div><div className="text-lg font-semibold text-primary">{selectedPlayer.points || 0}</div></div>
                 <div><div className="text-[11px] text-gray-400">Correct</div><div className="text-lg font-semibold text-green-600">{selectedPlayer.correctCount}</div></div>
-                <div><div className="text-[11px] text-gray-400">Wrong</div><div className="text-lg font-semibold text-red-500">{totalQuestions - selectedPlayer.unanswered - selectedPlayer.correctCount}</div></div>
+                <div><div className="text-[11px] text-gray-400">Wrong</div><div className="text-lg font-semibold text-red-500">{(selectedPlayer.totalCount ?? totalQuestions) - selectedPlayer.unanswered - selectedPlayer.correctCount}</div></div>
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {(quiz.questions || []).map((q: any, i: number) => {
                 const pAns = selectedPlayer.answers?.[i]
+                if (pAns?.notAsked) return null
                 const idx = resolveAnswerIndex(pAns, q)
                 const noAnswer = idx === -1
                 const isCorrect = pAns?.isCorrect
@@ -856,8 +867,8 @@ export default function ReportDashboard() {
                 })}
               </div>
               <div className="mt-3 flex gap-6 text-center">
-                <div><span className="text-[11px] text-gray-400 block">Accuracy</span><span className="text-base font-semibold">{selectedQuestion.accuracy}%</span></div>
-                <div><span className="text-[11px] text-gray-400 block">Answered</span><span className="text-base font-semibold">{selectedQuestion.ansCount}/{totalPlayers}</span></div>
+                <div><span className="text-[11px] text-gray-400 block">Accuracy</span><span className="text-base font-semibold">{selectedQuestion.askedCount ? `${selectedQuestion.accuracy}%` : "Not asked yet"}</span></div>
+                <div><span className="text-[11px] text-gray-400 block">Answered</span><span className="text-base font-semibold">{selectedQuestion.ansCount}/{selectedQuestion.askedCount}</span></div>
                 <div><span className="text-[11px] text-gray-400 block">Time limit</span><span className="text-base font-semibold">{selectedQuestion.time}s</span></div>
               </div>
             </div>

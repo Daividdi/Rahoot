@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { drawSize } from '@rahoot/common/utils/questionDraw';
 import fs from 'fs';
 import path from 'path';
 
@@ -63,7 +64,7 @@ export async function GET() {
           category: typeof raw.category === 'string' ? raw.category : '',
           region: typeof raw.region === 'string' ? raw.region : '',
           group: typeof raw.group === 'string' ? raw.group : '',
-          questions: Array.isArray(raw.questions) ? raw.questions.length : 0,
+          questions: drawSize(raw) || (Array.isArray(raw.questions) ? raw.questions.length : 0),
           maxAttempts:
             Number(raw?.solo?.maxAttempts) > 0
               ? Number(raw.solo.maxAttempts)

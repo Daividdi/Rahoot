@@ -353,6 +353,39 @@ export async function GET(request: Request, { params }: { params: Promise<{ quiz
       rawData.sessionsError = String((e as any)?.message || e).slice(0, 120);
     }
 
+    if (Array.isArray(rawData.lastSessionStats) && Array.isArray(rawData.questions)) {
+      const questions: any[] = rawData.questions;
+      const byId = new Map(questions.map((q, i) => [q?.qid, i]));
+      for (const player of rawData.lastSessionStats) {
+        const answers: any[] = player?.answers;
+        if (!Array.isArray(answers) || !answers.some(a => a?.qid)) continue;
+
+        // Count the original draw, including questions removed since the attempt.
+        const correct = answers.filter(a => a.isCorrect).length;
+        const unanswered = answers.filter(a => Array.isArray(a.selected)
+          ? a.selected.length === 0
+          : a.selectedAnswer == null || a.selectedAnswer === -1 || a.selectedAnswer === 'Not answered').length;
+        const answered = answers.length - unanswered;
+        player.totalCount = answers.length;
+        player.correctCount = correct;
+        player.unanswered = unanswered;
+        player.accuracy = answered ? Math.round(correct / answered * 100) : 0;
+
+        // The page indexes answers by file position. A matching id always wins.
+        const aligned: any[] = questions.map(() => ({ notAsked: true }));
+        for (const answer of answers) {
+          const index = byId.get(answer.qid);
+          if (index !== undefined) {
+            aligned[index] = answer;
+          } else {
+            const i = answer.questionIndex;
+            if (aligned[i]?.notAsked && questions[i]?.question === answer.questionTitle) aligned[i] = answer;
+          }
+        }
+        player.answers = aligned;
+      }
+    }
+
     return NextResponse.json(rawData);
   } catch (error: any) {
     return NextResponse.json({ error: 'Server error: ' + error.message }, { status: 500 });

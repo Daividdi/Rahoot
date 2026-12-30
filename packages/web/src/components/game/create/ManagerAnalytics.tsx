@@ -12,12 +12,12 @@ import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import SelectQuizz from "@rahoot/web/components/game/create/SelectQuizz"
 import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
 import OtherRegions from "@rahoot/web/components/manager/OtherRegions"
-import RandomPickBar from "@rahoot/web/components/manager/RandomPickBar"
+import RandomPickBar, { type PickMode } from "@rahoot/web/components/manager/RandomPickBar"
 import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
 import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
 import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
 import managerUi from "@rahoot/web/components/manager/ui.module.css"
-import { drawPool, drawQuestions, groupVersions } from "@rahoot/web/utils/randomPick"
+import { drawPool, drawQuestions, groupVersions } from "@rahoot/common/utils/questionDraw"
 import { APP_VERSION } from "@rahoot/web/version"
 
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
@@ -281,6 +281,8 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   // Random pick: the quizzes to draw from (none = all) and the last draw, kept so
   // "Pick again" replaces it instead of adding to it.
   const [bankSources, setBankSources] = useState<string[]>([])
+  const [bankMode, setBankMode] = useState<PickMode>("same")
+  const [bankCount, setBankCount] = useState("10")
   const [bankDraw, setBankDraw] = useState<{ keys: string[]; requested: number; picked: number; withVersions: number } | null>(null)
   const versionsOf = useMemo(() => groupVersions(bankQuestions || []), [bankQuestions])
   // A drawn question unticked by hand leaves the draw, so ticking it again makes it a manual choice.
@@ -348,11 +350,13 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
     if (!socket || bankSelected.size === 0) return
     if (!bankTitle.trim()) { setBankError("Please give the quiz a name."); return }
     if (!bankAuthor.trim()) { setBankError("Please enter the author's name."); return }
+    const perPerson = bankMode === "each" ? Math.floor(Number(bankCount)) || 0 : undefined
+    if (perPerson !== undefined && (perPerson < 1 || perPerson >= bankSelected.size)) { setBankError(`Each person must get at least 1 question and fewer than the ${bankSelected.size} selected.`); return }
     setBankError(null)
     try { localStorage.setItem("rahoot.bankAuthor", bankAuthor.trim()) } catch {}
     setBankSaving(true)
     ;(socket as any).timeout(15000).emit("manager:saveQuestionBank",
-      { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: bankRegion || (rFilter !== "all" ? rFilter : ""), token: managerToken(),
+      { title: bankTitle.trim(), createdBy: bankAuthor.trim(), region: bankRegion || (rFilter !== "all" ? rFilter : ""), token: managerToken(), perPerson,
         createdAt: new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date()),
         questionKeys: Array.from(bankSelected).filter(k => /^[0-9a-f]{16}$/.test(k)),
         questionTitles: (bankQuestions || []).filter(q => bankSelected.has(bkey(q))).map(q => q.questionTitle) },
@@ -2324,7 +2328,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 const allSelected = shown.length > 0 && shown.every(q => bankSelected.has(bkey(q)))
                 return (
                   <>
-                  <RandomPickBar sources={sources} chosen={bankSources} onChosenChange={names => { setBankSources(names); setBankLimit(300) }}
+                  <RandomPickBar mode={bankMode} onModeChange={mode => { setBankMode(mode); setBankDraw(null); setBankError(null) }} count={bankCount} onCountChange={setBankCount} sources={sources} chosen={bankSources} onChosenChange={names => { setBankSources(names); setBankLimit(300) }}
                     available={drawPool(fromSources, selectedIn(bankSelected), versionsOf).length}
                     result={bankDraw && { requested: bankDraw.requested, picked: bankDraw.picked, withVersions: bankDraw.withVersions }}
                     onPick={count => pick(count, bankSelected)}
@@ -2334,7 +2338,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                     {/* Save bar */}
                     {bankSelected.size > 0 && (
                       <div className="px-5 py-3 border-b border-gray-100 bg-primary/5 flex items-center gap-3 flex-wrap">
-                        <span className="text-sm font-semibold text-primary">{bankSelected.size} question{bankSelected.size !== 1 ? "s" : ""} selected</span>
+                        <span className="text-sm font-semibold text-primary">{bankSelected.size} question{bankSelected.size !== 1 ? "s" : ""} selected{bankMode === "each" ? `, ${Math.floor(Number(bankCount)) || 0} for each person` : ""}</span>
                         {hiddenSelected > 0 && <button onClick={() => setBankShow("selected")} className="text-xs font-semibold text-amber-600 underline">{hiddenSelected} not on screen — review</button>}
                         <select value={bankRegion || (rFilter !== "all" ? ({ BR: "Brazil (BR)", MY: "Malaysia (MY)", CN: "China (CN)" } as any)[rFilter] || "" : "")}
                           onChange={e => setBankRegion(e.target.value)}

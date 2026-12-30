@@ -11,9 +11,11 @@
  * `sessions.mode = 'classic'` where it matters.
  */
 
+import { drawSize, settleDraw, withQuestionIds } from "@rahoot/common/utils/questionDraw"
 import Config from "@rahoot/socket/services/config"
 import { db, normName } from "@rahoot/socket/services/db"
 import { randomUUID } from "node:crypto"
+import { readFileSync, writeFileSync } from "node:fs"
 import {
   xpForSession,
   longestStreak,
@@ -29,7 +31,9 @@ export interface SoloQuizPayload {
   quiz: {
     id: string
     subject: string
+    questionIds?: string[]
     questions: Array<{
+      qid?: string
       question: string
       answers: string[]
       solution: number | number[] // kept client-side for local grading (honor-system)
@@ -120,6 +124,25 @@ function loadQuiz(quizId: string): any {
   return list.find((q: any) => q.id === quizId) ?? null
 }
 
+function personKey(realName: string, account?: string): string {
+  const login = (account || "").trim().toLowerCase()
+  if (login) return `account:${login}`
+  const name = normName(realName)
+  return name ? `name:${name}` : ""
+}
+
+function storedDraw(quizId: string, key: string): string[] | undefined {
+  if (!key) return undefined
+  const row = db()
+    .prepare("SELECT question_ids FROM solo_draws WHERE quiz_id = ? AND person_key = ?")
+    .get(quizId, key) as { question_ids: string } | undefined
+  return row ? JSON.parse(row.question_ids) : undefined
+}
+
+function sameDraw(stored: string[] | undefined, ids: string[]): boolean {
+  return stored !== undefined && stored.length === ids.length && stored.every((id, i) => id === ids[i])
+}
+
 function countAttempts(playerId: string, quizId: string, account?: string): number {
   const conta = (account || "").trim().toLowerCase()
   // With an account the count spans every player row that account owns, so a
@@ -158,12 +181,41 @@ export function getSoloQuizFor(quizId: string, realName: string, account?: strin
     return { ok: false, reason: "no_attempts_left", attemptsUsed, maxAttempts }
   }
 
+  let questions: any[] = quiz.questions || []
+  let questionIds: string[] | undefined
+  if (drawSize(quiz) > 0) {
+    if (questions.some(q => !q.qid)) {
+      // A hand-edited file needs stable ids before anyone can keep a draw.
+      const file = Config.quizzFilePath(quizId)
+      const raw = JSON.parse(readFileSync(file, "utf-8"))
+      raw.questions = withQuestionIds(raw.questions, randomUUID)
+      writeFileSync(file, JSON.stringify(raw, null, 2))
+      quiz.questions = raw.questions
+    }
+    const key = personKey(realName, account)
+    const stored = storedDraw(quizId, key)
+    questionIds = settleDraw(quiz, stored || [])
+    if (key && !sameDraw(stored, questionIds)) {
+      const now = new Date().toISOString()
+      db().prepare(
+        `INSERT INTO solo_draws (quiz_id, person_key, question_ids, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (quiz_id, person_key) DO UPDATE SET
+           question_ids = excluded.question_ids, updated_at = excluded.updated_at`
+      ).run(quizId, key, JSON.stringify(questionIds), now, now)
+    }
+    const byId = new Map(quiz.questions.map((q: any) => [q.qid, q]))
+    questions = questionIds.map(id => byId.get(id))
+  }
+
   return {
     ok: true,
     quiz: {
       id: quiz.id,
       subject: quiz.subject || quiz.id,
-      questions: (quiz.questions || []).map((q: any) => ({
+      ...(questionIds ? { questionIds } : {}),
+      questions: questions.map((q: any) => ({
+        ...(questionIds ? { qid: q.qid } : {}),
         question: q.question,
         answers: q.answers,
         answerImages: q.answerImages || null,
@@ -180,6 +232,7 @@ export function getSoloQuizFor(quizId: string, realName: string, account?: strin
 
 export interface SoloSubmitInput {
   quizId: string
+  questionIds?: string[]
   realName: string
   /** sAMAccountName from the LDAP sign-in that opened this run, when there was one. */
   account?: string
@@ -213,7 +266,7 @@ export interface SoloSubmitOk {
   isPerfect: boolean
 }
 
-export type SoloSubmitResponse = SoloSubmitOk | { ok: false; reason: "not_found" | "no_attempts_left" | "invalid_payload" | "solo_disabled" }
+export type SoloSubmitResponse = SoloSubmitOk | { ok: false; reason: "not_found" | "no_attempts_left" | "invalid_payload" | "solo_disabled" | "quiz_changed" }
 
 function gradeSoloAnswers(raw: any[], questions: any[]) {
   return questions.map((q, i) => {
@@ -256,6 +309,21 @@ export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
   const realName = input.realName.trim()
   const username = (input.username || realName).trim()
   const conta = (input.account || "").trim().toLowerCase()
+  const fileQuestions: any[] = Array.isArray(quiz.questions) ? quiz.questions : []
+  let quizQuestions = fileQuestions
+  const { questionIds } = input
+  // Validate the served order before creating a player, even if the rule was removed.
+  if (questionIds !== undefined) {
+    if (!Array.isArray(questionIds) || !sameDraw(storedDraw(input.quizId, personKey(realName, conta)), questionIds)) {
+      return { ok: false, reason: "quiz_changed" }
+    }
+    const byId = new Map(fileQuestions.map(q => [q.qid, q]))
+    quizQuestions = questionIds.map(id => byId.get(id))
+    if (quizQuestions.some(q => !q)) return { ok: false, reason: "quiz_changed" }
+  } else if (drawSize(quiz) > 0) {
+    return { ok: false, reason: "quiz_changed" }
+  }
+
   const playerId = ensurePlayer(realName, username, conta)
 
   const attemptsUsed = countAttempts(playerId, input.quizId, conta)
@@ -265,7 +333,6 @@ export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
 
   // Graded here against the quiz itself: what the page says about right/wrong
   // is not trusted. Points are capped at what the right answers can earn.
-  const quizQuestions: any[] = Array.isArray(quiz.questions) ? quiz.questions : []
   const answers = gradeSoloAnswers(Array.isArray(input.answers) ? input.answers : [], quizQuestions)
   input.answers = answers
   const correct = answers.filter(a => a.isCorrect).length
@@ -289,9 +356,8 @@ export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
   // no quiz atual pelo texto — e um quiz editado depois faria a revisao de uma
   // tentativa antiga mentir, ou simplesmente nao achar. Guardar a resposta
   // certa junto congela a tentativa como ela foi.
-  const perguntas: any[] = Array.isArray(quiz.questions) ? quiz.questions : []
   const respostasDetalhadas = (input.answers || []).map((a, i) => {
-    const q = perguntas[i]
+    const q = quizQuestions[i]
     const opcoes: string[] = Array.isArray(q?.answers) ? q.answers : []
     let idxCerta: number | number[] = -1
     if (Array.isArray(q?.solution)) {
@@ -306,7 +372,8 @@ export function submitSoloAttempt(input: SoloSubmitInput): SoloSubmitResponse {
         : []
     return {
       ...a,
-      questionIndex: i,
+      ...(questionIds ? { qid: q.qid } : {}),
+      questionIndex: questionIds ? fileQuestions.indexOf(q) : i,
       options: opcoes,
       correctIndex: idxCerta,
         correctAnswer: indicesCertos

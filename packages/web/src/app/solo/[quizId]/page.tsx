@@ -47,6 +47,8 @@ type SoloQuiz = {
   id: string
   subject: string
   questions: SoloQuestion[]
+  /** Sent when these questions were drawn for this person; goes back with the answers. */
+  questionIds?: string[]
 }
 
 type SoloQuizResp =
@@ -412,6 +414,7 @@ export default function SoloGamePage() {
         startedAt: new Date().toISOString(),
         answers,
         points,
+        questionIds: quiz.questionIds,
       }
       ;(socket as any)?.emit("solo:submit", payload)
       setStage("loading")
@@ -628,6 +631,12 @@ export default function SoloGamePage() {
             quiz. Results count toward XP and achievements, but not the weekly
             ranking.
           </p>
+          {resp.quiz.questionIds && (
+            <p className="text-[11px] text-gray-500">
+              These questions were picked for you. You get the same ones if you
+              try again.
+            </p>
+          )}
           <Button onClick={handleStart}>Start</Button>
         </div>
       </Shell>
@@ -1070,7 +1079,7 @@ export default function SoloGamePage() {
     return (
       <Shell>
         <div className="py-8 text-center text-sm text-red-500">
-          Error saving: {result.reason}
+          {result.reason === "quiz_changed" ? "This quiz was changed while you were playing, so this try was not saved and does not count. Reload the page to play again." : `Error saving: ${result.reason}`}
         </div>
       </Shell>
     )

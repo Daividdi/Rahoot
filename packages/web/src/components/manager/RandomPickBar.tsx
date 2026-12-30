@@ -2,11 +2,20 @@
 
 import clsx from "clsx"
 import { useEffect, useRef, useState } from "react"
+import { SegmentedControl } from "@rahoot/web/components/manager/ui"
+import { MAX_POOL } from "@rahoot/common/utils/questionDraw"
 
 export type SourceQuiz = { name: string; count: number }
+/** "same": one drawn quiz for everyone. "each": the quiz keeps them all and draws for each person. */
+export type PickMode = "same" | "each"
 export type DrawResult = { requested: number; picked: number; withVersions: number }
 
 type Props = {
+  mode: PickMode
+  onModeChange: (_mode: PickMode) => void
+  /** Questions to draw; in "each" mode, questions per person. */
+  count: string
+  onCountChange: (_count: string) => void
   sources: SourceQuiz[]
   chosen: string[]
   onChosenChange: (_names: string[]) => void
@@ -21,8 +30,7 @@ type Props = {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
 
 /** Question bank: choose source quizzes and how many questions, and draw them. */
-export default function RandomPickBar({ sources, chosen, onChosenChange, available, result, onPick, onPickAgain, onReview }: Props) {
-  const [count, setCount] = useState("10")
+export default function RandomPickBar({ mode, onModeChange, count, onCountChange, sources, chosen, onChosenChange, available, result, onPick, onPickAgain, onReview }: Props) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState("")
   const box = useRef<HTMLDivElement>(null)
@@ -39,6 +47,9 @@ export default function RandomPickBar({ sources, chosen, onChosenChange, availab
 
   const wanted = Math.floor(Number(count))
   const valid = Number.isFinite(wanted) && wanted >= 1
+  const each = mode === "each"
+  const tooMany = each && available > MAX_POOL
+  const ready = valid && available > 0 && !tooMany
   const term = search.trim().toLowerCase()
   const listed = term ? sources.filter((s) => s.name.toLowerCase().includes(term)) : sources
   const toggle = (name: string) =>
@@ -47,11 +58,13 @@ export default function RandomPickBar({ sources, chosen, onChosenChange, availab
 
   return (
     <section aria-label="Random pick" className="rounded-2xl border border-gray-100 bg-white px-5 py-4 shadow-sm">
-      <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); if (valid && available > 0) onPick(wanted) }}>
+      <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); if (ready) onPick(each ? available : wanted) }}>
         <span className="text-sm font-bold text-[#0c2233]">Random pick</span>
+        <SegmentedControl label="Who gets which questions" size="sm" value={mode} onChange={onModeChange}
+          options={[{ id: "same", label: "Same for everyone" }, { id: "each", label: "Different for each person" }]} />
 
-        <label htmlFor="random-count" className="text-sm text-[#526b7e]">Questions</label>
-        <input id="random-count" type="number" min={1} step={1} inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)}
+        <label htmlFor="random-count" className="text-sm text-[#526b7e]">{each ? "Questions each" : "Questions"}</label>
+        <input id="random-count" type="number" min={1} step={1} inputMode="numeric" value={count} onChange={(e) => onCountChange(e.target.value)}
           className="input-chunky w-20 px-3 py-1.5 text-sm tabular-nums" />
 
         <span className="text-sm text-[#526b7e]">from</span>
@@ -83,23 +96,30 @@ export default function RandomPickBar({ sources, chosen, onChosenChange, availab
           )}
         </div>
 
-        <button type="submit" disabled={!valid || available === 0}
+        <button type="submit" disabled={!ready}
           className="btn-chunky bg-[#005f8a] px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40">
-          {valid ? `Pick ${wanted} at random` : "Pick at random"}
+          {each ? (available ? `Add ${plural(available, "question")}` : "Add questions") : valid ? `Pick ${wanted} at random` : "Pick at random"}
         </button>
         <span className="text-xs text-[#526b7e]">{plural(available, "question")} available with the current filters</span>
       </form>
+      {each && (
+        <p className={clsx("mt-3 text-sm", tooMany ? "font-bold text-amber-700" : "text-[#526b7e]")}>
+          {tooMany
+            ? `Choose fewer quizzes: this kind of quiz can hold up to ${MAX_POOL} questions.`
+            : "For solo and Moodle: each person gets their own questions from this set, and the same ones when trying again. A live game plays the whole set."}
+        </p>
+      )}
 
       <div role="status">
         {result && (
           <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
             <span>
-              <b>{plural(result.picked, "question")} picked.</b>
+              <b>{plural(result.picked, "question")} {each ? "added" : "picked"}.</b>
               {result.picked < result.requested && ` Only ${result.picked} matched, not ${result.requested}.`}
               {result.withVersions > 0 && ` ${result.withVersions} of them ${result.withVersions === 1 ? "has" : "have"} other versions, so check the answers.`}
             </span>
             <button type="button" onClick={onReview} className="font-bold text-[#005f8a] underline">Review selection</button>
-            <button type="button" onClick={onPickAgain} className="font-bold text-[#005f8a] underline">Pick again</button>
+            {!each && <button type="button" onClick={onPickAgain} className="font-bold text-[#005f8a] underline">Pick again</button>}
           </p>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { Server } from "@rahoot/common/types/game/socket"
+import { drawSize, MAX_POOL, restoreQuestionIds, withQuestionIds } from "@rahoot/common/utils/questionDraw"
 import { inviteCodeValidator } from "@rahoot/common/validators/auth"
 import env from "@rahoot/socket/env"
 import Config from "@rahoot/socket/services/config"
@@ -16,6 +17,7 @@ import { snapshotClosedWeeks, getAllLeaderboards } from "@rahoot/socket/services
 import { listAvatars, saveAvatarSelection } from "@rahoot/socket/services/avatars3d"
 import { ldapAuthenticate, lookupDisplayNamesByAbbreviation, lookupDisplayNamesForAccounts } from "@rahoot/socket/services/ldap"
 import { Server as ServerIO } from "socket.io"
+import { randomUUID } from "node:crypto"
 import { createRequire as _createRequire } from "module"
 // Works in both ESM (dev/tsx) and CJS bundle (production)
 const require = typeof __filename !== "undefined"
@@ -24,6 +26,9 @@ const require = typeof __filename !== "undefined"
 
 const io: Server = new ServerIO({
   cors: { origin: [env.WEB_ORIGIN] },
+  // A quiz is saved as one message and carries its images. Above the 1 MB default
+  // the connection just drops and the save is lost. Same limit as nginx.conf.
+  maxHttpBufferSize: 50e6,
 })
 Config.init()
 Database.init()
@@ -1102,14 +1107,15 @@ io.on("connection", (socket) => {
     }
   });
 
-  socket.on("manager:createQuiz", (newQuiz: any) => {
+  socket.on("manager:createQuiz", (newQuiz: any, callback?: any) => {
+    const reply = (result: any) => { if (typeof callback === "function") callback(result) }
     try {
       const fs = require("fs");
       const path = require("path");
       const dir = findQuizDir();
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
       const safeName = newQuiz.id || (String(newQuiz.subject || "quiz").toLowerCase().replace(/[^a-z0-9]/g, '-') + "-" + Date.now() + ".json");
-      if (!isSafeQuizId(safeName)) { console.warn("[quiz] refused unsafe id"); return; }
+      if (!isSafeQuizId(safeName)) { console.warn("[quiz] refused unsafe id"); reply({ ok: false }); return; }
       const filePath = path.join(dir, safeName.endsWith('.json') ? safeName : safeName + '.json');
       // Editing an existing quiz reuses this same event, and the editor's
       // client-side copy can go stale (e.g. someone runs the quiz while the
@@ -1123,11 +1129,30 @@ io.on("connection", (socket) => {
           for (const k of ["lastSessionStats", "totalGamesPlayed", "cancelledQuestions"]) {
             if (onDisk[k] !== undefined) newQuiz[k] = onDisk[k];
           }
+          // The editor sends `draw` only when the manager changed it, so an old
+          // copy of the quiz never removes the personal test someone else set.
+          if (onDisk.solo?.draw && newQuiz.solo?.draw === undefined) {
+            newQuiz.solo = { ...newQuiz.solo, draw: onDisk.solo.draw };
+          }
+          const saved: any[] = Array.isArray(onDisk.questions) ? onDisk.questions : [];
+          if (Array.isArray(newQuiz.questions) && (newQuiz.solo?.draw || saved.some((q) => q?.qid))) {
+            const savedWithIds = withQuestionIds(saved, randomUUID);
+            newQuiz.questions = restoreQuestionIds(newQuiz.questions, savedWithIds);
+            // Cancelled questions are positions: follow them when others are removed.
+            const cancelled = (onDisk.cancelledQuestions || []).map((i: number) => savedWithIds[i]?.qid).filter(Boolean);
+            newQuiz.cancelledQuestions = newQuiz.questions.flatMap((q: any, i: number) => cancelled.includes(q.qid) ? [i] : []);
+          }
         } catch {}
       }
+      if (drawSize(newQuiz) > 0) {
+        newQuiz.questions = withQuestionIds(newQuiz.questions, randomUUID);
+      }
       fs.writeFileSync(filePath, JSON.stringify(newQuiz, null, 2));
+      // The editor keeps the ids, so its next save still knows each question.
+      reply({ ok: true, questionIds: (newQuiz.questions || []).map((q: any) => q?.qid || "") });
     } catch (err: any) {
       console.error("Error creating quiz:", err);
+      reply({ ok: false });
     }
   });
 
@@ -1598,7 +1623,7 @@ io.on("connection", (socket) => {
   socket.on("manager:saveQuestionBank", (args: any, callback: any) => {
     if (typeof callback !== "function") return
     if (!isManagerSocket(socket, args)) { callback({ ok: false, error: "Not authorized" }); return }
-    const { title, questionTitles, createdBy, region, createdAt } = args || {}
+    const { title, questionTitles, createdBy, region, createdAt, perPerson } = args || {}
     if (!String(title || "").trim()) { callback({ ok: false, error: "Please give the quiz a name." }); return }
     if (!String(createdBy || "").trim()) { callback({ ok: false, error: "Please enter the author's name." }); return }
     try {
@@ -1613,12 +1638,29 @@ io.on("connection", (socket) => {
         ? args.questionKeys.map((k: any) => entries.get(String(k))).filter(Boolean) as any[]
         : (questionTitles || []).map((t: any) => byTitle.get(String(t || "").trim())).filter(Boolean) as any[]
 
+      if (perPerson !== undefined) {
+        if (!Number.isInteger(perPerson) || perPerson < 1 || perPerson >= picked.length) {
+          callback({ ok: false, error: "Choose more questions than each person gets." })
+          return
+        }
+        if (picked.length > MAX_POOL) {
+          callback({ ok: false, error: `Use up to ${MAX_POOL} questions for a different test per person.` })
+          return
+        }
+        const canAsk = drawSize({ questions: picked.map((e) => e.q), solo: { draw: perPerson } })
+        if (canAsk < perPerson) {
+          callback({ ok: false, error: `Only ${canAsk} of these questions have a right answer set.` })
+          return
+        }
+      }
+
       const found: any[] = []
       // Inherit region/category/group from the source quizzes (most common value), so the
       // new quiz is not hidden by the region filter in My Quizzes.
       const tally: Record<string, Record<string, number>> = { region: {}, category: {}, group: {} }
       for (const e of picked) {
-        found.push({ ...e.q })
+        const { qid, ...question } = e.q
+        found.push(question)
         for (const f of ["region", "category", "group"]) {
           const v = e.quiz?.[f]
           if (v) tally[f][v] = (tally[f][v] || 0) + 1
@@ -1640,7 +1682,8 @@ io.on("connection", (socket) => {
         createdAt: /^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/.test(String(createdAt || "")) ? String(createdAt)
           : new Date().toLocaleDateString("en-GB") + ", " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }),
         lastPlayedAt: "",
-        questions: found,
+        questions: perPerson === undefined ? found : withQuestionIds(found, randomUUID),
+        ...(perPerson === undefined ? {} : { solo: { draw: perPerson } }),
         lastSessionStats: [],
       }
       fs.writeFileSync(path.join(dir, bankId), JSON.stringify(bankQuiz, null, 2))

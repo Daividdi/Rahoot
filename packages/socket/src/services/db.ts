@@ -119,6 +119,15 @@ CREATE TABLE IF NOT EXISTS solo_attempts (
 );
 CREATE INDEX IF NOT EXISTS idx_sa_player_quiz ON solo_attempts(player_id, quiz_id);
 
+CREATE TABLE IF NOT EXISTS solo_draws (
+  quiz_id       TEXT NOT NULL,
+  person_key    TEXT NOT NULL,
+  question_ids  TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL,
+  PRIMARY KEY (quiz_id, person_key)
+);
+
 CREATE TABLE IF NOT EXISTS quiz_feedback (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   quiz_id          TEXT NOT NULL,
