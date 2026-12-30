@@ -260,7 +260,7 @@ function bankKey(q: any): string {
 }
 
 // Every quiz file's questions, newest file first, grouped by content.
-function readBankQuestions(): Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[] }> {
+function readBankQuestions(): Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[]; cancelled: boolean }> {
   const fs = require("fs")
   const path = require("path")
   const dir = [path.join(process.cwd(), "../../config/quizz"), "/rahoot/config/quizz", "/app/config/quizz", path.join(process.cwd(), "config/quizz")]
@@ -268,14 +268,17 @@ function readBankQuestions(): Map<string, { q: any; quiz: any; quizzes: string[]
   const files = fs.readdirSync(dir).filter((f: string) => f.endsWith(".json"))
     .map((f: string) => { try { return { f, t: fs.statSync(path.join(dir, f)).mtimeMs } } catch { return { f, t: 0 } } })
     .sort((a: any, b: any) => b.t - a.t)
-  const out = new Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[] }>()
+  const out = new Map<string, { q: any; quiz: any; quizzes: string[]; regions: string[]; cancelled: boolean }>()
   for (const { f } of files) {
     try {
       const quiz = JSON.parse(fs.readFileSync(path.join(dir, f), "utf-8"))
-      for (const q of (quiz.questions || [])) {
+      const cancelled: any[] = Array.isArray(quiz.cancelledQuestions) ? quiz.cancelledQuestions : []
+      for (const [i, q] of (quiz.questions || []).entries()) {
         if (!String(q?.question || "").trim()) continue
         const key = bankKey(q)
-        const e = out.get(key) || { q, quiz, quizzes: [] as string[], regions: [] as string[] }
+        const e = out.get(key) || { q, quiz, quizzes: [] as string[], regions: [] as string[], cancelled: false }
+        // Cancelled in one quiz is enough: the content is the same in all of them.
+        if (cancelled.includes(i)) e.cancelled = true
         const name = String(quiz.subject || "").trim()
         if (name && !e.quizzes.includes(name)) e.quizzes.push(name)
         const reg = String(quiz.region || "").trim()
@@ -1061,6 +1064,7 @@ io.on("connection", (socket) => {
       if (idx >= 0) quiz.cancelledQuestions.splice(idx, 1)
       else quiz.cancelledQuestions.push(questionIndex)
       fs.writeFileSync(jsonPath, JSON.stringify(quiz, null, 2))
+      questionBankCache.clear()
       socket.emit("manager:quizzList", Config.quizz())
     } catch (err) { console.error("Error toggling cancelled question:", err) }
   })
@@ -1454,12 +1458,13 @@ io.on("connection", (socket) => {
           key,
           questionTitle: t,
           answers,
-          correct: sol.filter((i: any) => Number.isInteger(i) && i < answers.length),
+          correct: sol.filter((i: any) => Number.isInteger(i) && i >= 0 && i < answers.length),
           hasImage: !!e.q.image, hasVideo: !!e.q.video, hasAudio: !!e.q.audio,
           versions: versions[t],
           quizzes: e.quizzes,
           regions: e.regions,
           quizCount: e.quizzes.length,
+          cancelled: e.cancelled,
           // Play history is stored by question text, so versions that share a text share these numbers.
           timesAnswered: st ? st.n : 0,
           timesCorrect: st ? st.ok : 0,

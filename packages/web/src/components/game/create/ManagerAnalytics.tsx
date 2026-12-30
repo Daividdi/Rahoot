@@ -12,10 +12,12 @@ import { useSocket } from "@rahoot/web/contexts/socketProvider"
 import SelectQuizz from "@rahoot/web/components/game/create/SelectQuizz"
 import ManagerPlayers from "@rahoot/web/components/game/create/ManagerPlayers"
 import OtherRegions from "@rahoot/web/components/manager/OtherRegions"
+import RandomPickBar from "@rahoot/web/components/manager/RandomPickBar"
 import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, groupActivity } from "@rahoot/web/components/manager/charts"
 import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
 import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
 import managerUi from "@rahoot/web/components/manager/ui.module.css"
+import { drawPool, drawQuestions } from "@rahoot/web/utils/randomPick"
 import { APP_VERSION } from "@rahoot/web/version"
 
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
@@ -268,7 +270,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankSaving, setBankSaving] = useState(false)
   const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
-  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[]; key?: string; answers?: string[]; correct?: number[]; hasImage?: boolean; hasVideo?: boolean; hasAudio?: boolean; versions?: number }
+  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[]; key?: string; answers?: string[]; correct?: number[]; hasImage?: boolean; hasVideo?: boolean; hasAudio?: boolean; versions?: number; cancelled?: boolean }
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[] | null>(null)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankSearch, setBankSearch] = useState("")
@@ -276,6 +278,14 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankShow, setBankShow] = useState<"all" | "played" | "unplayed" | "selected">("all")
   const [bankLimit, setBankLimit] = useState(300)
   const [bankRegion, setBankRegion] = useState("")
+  // Random pick: the quizzes to draw from (none = all) and the last draw, kept so
+  // "Pick again" replaces it instead of adding to it.
+  const [bankSources, setBankSources] = useState<string[]>([])
+  const [bankDraw, setBankDraw] = useState<{ keys: string[]; requested: number; picked: number; withVersions: number } | null>(null)
+  // A drawn question unticked by hand leaves the draw, so ticking it again makes it a manual choice.
+  useEffect(() => {
+    setBankDraw(d => d && d.keys.some(k => !bankSelected.has(k)) ? { ...d, keys: d.keys.filter(k => bankSelected.has(k)) } : d)
+  }, [bankSelected])
   const bankReq = useRef(0)
   // Bank questions are picked by content key; the text alone repeats across versions.
   const bkey = (q: BankQuestion) => q.key || q.questionTitle
@@ -350,7 +360,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
         if (!err && data?.ok) {
           setBankSaved({ id: data.quizId, subject: data.quiz?.subject || bankTitle.trim() })
           toast.success("Quiz saved to your library", { icon: "🎉" })
-          setBankSelected(new Set()); setBankTitle("")
+          setBankSelected(new Set()); setBankTitle(""); setBankDraw(null)
           if (data.quiz) handleListChange([data.quiz, ...localListRef.current.filter((q: any) => q.id !== data.quiz.id)])
         } else setBankError(data?.error || "Could not save the quiz. Please try again.")
       }
@@ -2291,17 +2301,34 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 const rf = (rFilter || "all").toLowerCase()
                 const inRegion = (q: BankQuestion) => rf === "all" || !q.regions?.length ||
                   q.regions.some(r => r.toLowerCase().includes("global") || r.toLowerCase().includes(rf))
-                const filtered_dq = bankQuestions.filter(q =>
-                  (bankShow !== "selected" || bankSelected.has(bkey(q))) &&
+                const sourceCount = new Map<string, number>()
+                bankQuestions.filter(inRegion).forEach(q => q.quizzes.forEach(n => sourceCount.set(n, (sourceCount.get(n) || 0) + 1)))
+                const sources = [...sourceCount].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name))
+                const matching = bankQuestions.filter(q =>
                   (bankShow !== "played" || q.errorRate != null) &&
                   (bankShow !== "unplayed" || q.errorRate == null) &&
                   (bankMinError === 0 || (q.errorRate != null && q.errorRate >= bankMinError)) &&
                   inRegion(q) &&
                   (!sq || q.questionTitle.toLowerCase().includes(sq) || q.quizzes.some(n => n.toLowerCase().includes(sq)) || (q.answers || []).some(a => a.toLowerCase().includes(sq))))
+                const fromSources = matching.filter(q => bankSources.length === 0 || q.quizzes.some(n => bankSources.includes(n)))
+                const filtered_dq = bankShow === "selected" ? matching.filter(q => bankSelected.has(bkey(q))) : fromSources
+                const selectedIn = (keys: Set<string>) => bankQuestions.filter(q => keys.has(bkey(q)))
+                const pick = (count: number, keep: Set<string>) => {
+                  const drawn = drawQuestions(drawPool(fromSources, selectedIn(keep)), count)
+                  setBankSelected(new Set([...keep, ...drawn.map(bkey)]))
+                  setBankDraw({ keys: drawn.map(bkey), requested: count, picked: drawn.length, withVersions: drawn.filter(q => (q.versions || 1) > 1).length })
+                }
                 const shown = filtered_dq.slice(0, bankLimit)
                 const hiddenSelected = [...bankSelected].filter(t => !shown.some(q => bkey(q) === t)).length
                 const allSelected = shown.length > 0 && shown.every(q => bankSelected.has(bkey(q)))
                 return (
+                  <>
+                  <RandomPickBar sources={sources} chosen={bankSources} onChosenChange={names => { setBankSources(names); setBankLimit(300) }}
+                    available={drawPool(fromSources, selectedIn(bankSelected)).length}
+                    result={bankDraw && { requested: bankDraw.requested, picked: bankDraw.picked, withVersions: bankDraw.withVersions }}
+                    onPick={count => pick(count, bankSelected)}
+                    onPickAgain={() => { if (bankDraw) pick(bankDraw.requested, new Set([...bankSelected].filter(k => !bankDraw.keys.includes(k)))) }}
+                    onReview={() => setBankShow("selected")} />
                   <div className="rounded-2xl bg-white shadow-sm border border-gray-100 overflow-hidden">
                     {/* Save bar */}
                     {bankSelected.size > 0 && (
@@ -2326,7 +2353,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                           className="btn-chunky bg-[#005f8a] px-4 py-1.5 text-sm font-semibold text-white">
                           {bankSaving ? "Saving…" : "Create Quiz"}
                         </button>
-                        <button onClick={() => setBankSelected(new Set())} className="btn-chunky bg-white px-3 py-1.5 text-sm font-bold text-[#496375]">Clear</button>
+                        <button onClick={() => { setBankSelected(new Set()); setBankDraw(null) }} className="btn-chunky bg-white px-3 py-1.5 text-sm font-bold text-[#496375]">Clear</button>
                         {bankError && <span role="alert" className="w-full text-xs font-bold text-red-700">{bankError} 🤔</span>}
                       </div>
                     )}
@@ -2371,6 +2398,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                                   <span className="min-w-0">{q.questionTitle}</span>
                                   {(q.hasImage || q.hasVideo || q.hasAudio) && <span className="shrink-0 rounded-full bg-[#e6f5fc] px-2 py-0.5 text-[10px] font-bold text-[#005f8a]">{q.hasVideo ? "🎬 video" : q.hasAudio ? "🔊 audio" : "🖼 image"}</span>}
                                   {(q.versions || 1) > 1 && <span title="The same text is used with a different image or answers in other quizzes. Each version is listed on its own." className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{q.versions} versions</span>}
+                                  {q.cancelled && <span title="A manager cancelled this question in the reports. The random pick leaves it out." className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-700">Cancelled</span>}
                                 </span>
                                 {q.answers && q.answers.length > 0 && (
                                   <span className="mt-1 flex flex-wrap gap-1">
@@ -2402,6 +2430,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                       </div>
                     )}
                   </div>
+                  </>
                 )
               })()}
               {bankPreview && (
