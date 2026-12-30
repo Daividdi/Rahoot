@@ -17,7 +17,7 @@ import { AccuracyBar, AccuracyDonut, ActivityAccuracyChart, EngagementChart, gro
 import { ChartCard, DataTable, DataTableHeader, DataTableRow, InitialsAvatar, KpiCard, ManagerEmptyState, ProgressPill, quizCoverStyle, RankMedal, SegmentedControl } from "@rahoot/web/components/manager/ui"
 import styles from "@rahoot/web/components/manager/ManagerShell.module.css"
 import managerUi from "@rahoot/web/components/manager/ui.module.css"
-import { drawPool, drawQuestions } from "@rahoot/web/utils/randomPick"
+import { drawPool, drawQuestions, groupVersions } from "@rahoot/web/utils/randomPick"
 import { APP_VERSION } from "@rahoot/web/version"
 
 type Props = { quizzList: any[]; initialRegion?: "all" | "BR" | "MY" | "CN"; onSelect?: (_id: string) => void; onListChange?: (newList: any[]) => void }
@@ -270,7 +270,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   const [bankSaving, setBankSaving] = useState(false)
   const [bankSaved, setBankSaved] = useState<{ id: string; subject: string } | null>(null)
   const [bankMinError, setBankMinError] = useState(0)
-  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[]; key?: string; answers?: string[]; correct?: number[]; hasImage?: boolean; hasVideo?: boolean; hasAudio?: boolean; versions?: number; cancelled?: boolean }
+  type BankQuestion = Omit<DiffQuestion, "errorRate"> & { errorRate: number | null; quizzes: string[]; regions: string[]; key?: string; answers?: string[]; correct?: number[]; hasImage?: boolean; hasVideo?: boolean; hasAudio?: boolean; versions?: number; cancelled?: boolean; mediaKey?: string }
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[] | null>(null)
   const [bankLoading, setBankLoading] = useState(false)
   const [bankSearch, setBankSearch] = useState("")
@@ -282,6 +282,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
   // "Pick again" replaces it instead of adding to it.
   const [bankSources, setBankSources] = useState<string[]>([])
   const [bankDraw, setBankDraw] = useState<{ keys: string[]; requested: number; picked: number; withVersions: number } | null>(null)
+  const versionsOf = useMemo(() => groupVersions(bankQuestions || []), [bankQuestions])
   // A drawn question unticked by hand leaves the draw, so ticking it again makes it a manual choice.
   useEffect(() => {
     setBankDraw(d => d && d.keys.some(k => !bankSelected.has(k)) ? { ...d, keys: d.keys.filter(k => bankSelected.has(k)) } : d)
@@ -2314,9 +2315,9 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 const filtered_dq = bankShow === "selected" ? matching.filter(q => bankSelected.has(bkey(q))) : fromSources
                 const selectedIn = (keys: Set<string>) => bankQuestions.filter(q => keys.has(bkey(q)))
                 const pick = (count: number, keep: Set<string>) => {
-                  const drawn = drawQuestions(drawPool(fromSources, selectedIn(keep)), count)
+                  const drawn = drawQuestions(drawPool(fromSources, selectedIn(keep), versionsOf), count)
                   setBankSelected(new Set([...keep, ...drawn.map(bkey)]))
-                  setBankDraw({ keys: drawn.map(bkey), requested: count, picked: drawn.length, withVersions: drawn.filter(q => (q.versions || 1) > 1).length })
+                  setBankDraw({ keys: drawn.map(bkey), requested: count, picked: drawn.length, withVersions: drawn.filter(q => (versionsOf.get(q)?.length || 1) > 1).length })
                 }
                 const shown = filtered_dq.slice(0, bankLimit)
                 const hiddenSelected = [...bankSelected].filter(t => !shown.some(q => bkey(q) === t)).length
@@ -2324,7 +2325,7 @@ export default function ManagerAnalytics({ quizzList, initialRegion = "all", onS
                 return (
                   <>
                   <RandomPickBar sources={sources} chosen={bankSources} onChosenChange={names => { setBankSources(names); setBankLimit(300) }}
-                    available={drawPool(fromSources, selectedIn(bankSelected)).length}
+                    available={drawPool(fromSources, selectedIn(bankSelected), versionsOf).length}
                     result={bankDraw && { requested: bankDraw.requested, picked: bankDraw.picked, withVersions: bankDraw.withVersions }}
                     onPick={count => pick(count, bankSelected)}
                     onPickAgain={() => { if (bankDraw) pick(bankDraw.requested, new Set([...bankSelected].filter(k => !bankDraw.keys.includes(k)))) }}

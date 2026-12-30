@@ -1459,6 +1459,8 @@ io.on("connection", (socket) => {
           questionTitle: t,
           answers,
           correct: sol.filter((i: any) => Number.isInteger(i) && i >= 0 && i < answers.length),
+          // Tells the random pick whether two questions with the same text show the same picture.
+          mediaKey: require("crypto").createHash("sha1").update([e.q.image, e.q.video, e.q.audio, ...(Array.isArray(e.q.answerImages) ? e.q.answerImages : [])].map((m: any, i: number) => (m ? `${i}:${m}` : "")).filter(Boolean).join("|")).digest("hex").slice(0, 12),
           hasImage: !!e.q.image, hasVideo: !!e.q.video, hasAudio: !!e.q.audio,
           versions: versions[t],
           quizzes: e.quizzes,
